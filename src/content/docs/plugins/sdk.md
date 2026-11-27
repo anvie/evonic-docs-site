@@ -131,6 +131,57 @@ def on_message_received(event, sdk):
 
 **Returns:** Dict with session details.
 
+## Model Picker
+
+*Introduced in v1.8.0.*
+
+A plugin can let the user pick a model with the same **Switch model** dialog the dashboard uses. `js/ev-model-picker.js` is loaded on every page next to the AI logos, so you do not need to bundle anything — just call it.
+
+```html
+<script>
+  evModelPicker.open({
+    title: "Switch model",
+    subtitle: "Applies to this plugin session only",
+    current: currentModelId,          // what is in use now
+    selected: currentModelId,         // highlighted first
+    tags: function (m) {
+      return m.is_default ? [{ text: "default", tone: "green" }] : [];
+    },
+    applyLabel: "Use this model",
+    onApply: async function (modelId) {
+      await fetch("/plugin/myplugin/session/model", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_id: modelId })
+      });
+    },
+    clearLabel: "Use agent default",
+    clearEnabled: true,
+    onClear: async function () {
+      await fetch("/plugin/myplugin/session/model", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model_id: null })
+      });
+    }
+  });
+</script>
+```
+
+| Option | What it does |
+|---|---|
+| `models` | Optional. Leave it out and the dialog fetches `/api/models/choices` itself |
+| `selected` / `current` | The model highlighted first, and the one in use now (`Apply` stays disabled while they match) |
+| `tags(m)` | Extra badges per model — tones are `green`, `amber`, `indigo`, `red`, `gray` |
+| `applyLabel` / `clearLabel` | Button text |
+| `onApply(id)` / `onClear()` | Callbacks; return a promise to keep the dialog open until it settles. Rejecting (or resolving `false`) keeps it open with an error |
+
+Each row shows the model's logo, name, provider, model ID, context window, output limit, thinking mode, vision support and temperature, grouped by provider, with a search box.
+
+:::note[Only what the user needs to choose]
+`GET /api/models/choices` lists the **enabled chat models** with those display fields. It never returns an API key or a provider address.
+:::
+
 ## Plugin Detail Tabs
 
 *Introduced in v1.3.0.*

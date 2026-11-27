@@ -5,6 +5,123 @@ description: Release history and updates for Evonic.
 
 # Changelog
 
+## v1.8.0 — 2026-11-27
+
+*The chat room moves into your terminal, chat and decision models get real fallback chains, evaluation switches to absolute points — and the installer finally explains what it is doing.*
+
+:::caution[A command was renamed]
+`evonic terminal` is now `evonic chat`. The old name is gone, not aliased, so any script, alias or habit that still calls `evonic terminal` breaks until it uses `evonic chat`.
+:::
+
+### A Chat Room in the Terminal
+
+- **`evonic chat <agent-id>`** — talk to an agent without opening a browser, with Markdown rendering, streamed replies and one-line tool calls. See [Terminal Chat Room](/cli/chat).
+- **It is a thin client of the running server** — the same web chat endpoints plus the realtime SSE stream, authenticated with a local Bearer token derived from `SECRET_KEY` and accepted only on the chat, session, approve, stream and stop routes. No separate login, no second database.
+- **Turns started elsewhere show up** — messages and replies from another client, a channel or another agent render while your prompt is idle. A reply that was already streamed is not printed twice.
+- **Approvals work in the room** — the panel asks `Approve? [y/N]`, and a turn started elsewhere can be resolved with `/approve` or `/reject`.
+- **The header names the model** — the agent's model display name (or the global default) is visible while you chat, and `ask_user_question` returns `unavailable` in `cli_` sessions instead of blocking a turn that nothing can answer.
+
+### Main-Plus-Fallback Model Chains
+
+- **One ordered table per chain** — the default model plus up to five fallbacks, and a separate chain for vision models. The runtime walks the chain in order for agents on the global default, `LLMClient` default callers, the Kanban enhancer and `describe_image`.
+- **Stored as a JSON list** — the older single-model settings mirror the first entries, so an installation that predates the chain reads as a one-model (or two-model) chain without migration.
+- **A shared picker** — search, order, remove and drag models in one modal; a pill can be removed in place and saves immediately. The Explorer skill gained `model_chain` and `model_list` variable types for its own settings.
+- See [Models: Model Chains](/system/models#main-plus-fallback-model-chains).
+
+### Fallback Chains for Decision Models
+
+- **Up to five ordered fallbacks** — stored in `fallback_model_ids_json` and mirrored to `fallback_model_id`, so older rows and callers keep working.
+- **The attempt cap adapts** — a longer chain may raise the number of attempts so each model gets one try, while the profile's `retry_limit` still bounds the total.
+- **Profiles with no model of their own** run on a global default decision chain, edited above **Task Classifier** in **System › General › Models & Routing**.
+- **Programmatic overrides** — `ask()` and `notify_agent()` accept `override_fallback_model_ids`, stored with the override as `model_override_fallback_ids` and tried first by the LLM loop. The KB organizer row uses `kb_organizer_fallback_model_ids`.
+- See [Native Decision Model: Fallback Chains](/system/decision-models#fallback-chains).
+
+### Model Configuration Export and Import
+
+- **Move models between installations without retyping them** — `GET /api/models/export` downloads all models (or the `?id=` ones) with the providers they use, and `POST /api/models/import` creates them on another instance.
+- **Credentials never travel** — no API keys, OAuth tokens or provider connection options, and endpoints carrying userinfo or a query string are dropped. `is_default` is always `false`.
+- **The import is careful** — each model is validated as if it were created by hand, `dry_run` reports the plan first, existing models are skipped, existing providers are reused untouched, missing providers are created without credentials, the default model is never picked, and invalid entries are reported while the rest import.
+- **Two new buttons** — **Config from file** in the Add Model modal and **Export** in the Edit Model modal.
+- See [Models: Export and Import](/system/models#export-and-import-model-configuration) and the [Models API](/reference/api-models).
+
+### Evaluation in Absolute Points
+
+- **Points instead of a 0–1 average** — a test earns `score × level × weight` points and a run's total is the plain sum over the tests it ran (`evaluator/points.py`), stored with its test count. Adding a test no longer changes a finished run's total.
+- **Every result keeps its own arithmetic** — weight, max and earned points, evaluator id and a definition hash, and each run records a test-set fingerprint.
+- **The leaderboard compares like with like** — it ranks best points within one test set rather than `MAX(overall_score)` across mismatched sets.
+- **New `/history/compare` page** — two runs side by side on the tests they share, separating tests that changed, tests only one run has, and tests whose pass/fail flipped.
+- See [Evaluation: Scoring in Points](/evaluation/evaluation-workflow#6-scoring-in-points).
+
+### One Score That Always Fits Two Digits
+
+- **The displayed score is derived** — `100 × (1 - e^(-points/150))`, shown as 0–99.9. It depends only on the run's own points, so adding tests later never moves an old score, and more points never give a lower score.
+- **Both numbers are always available** — the raw sum stays as `total_points`, and the folded score is added to the summary, matrix and status APIs; leaderboard rows gain `best_score`.
+- Where to see them: the run card, completion modal, history list and detail, compare page, leaderboard, dashboard alert and written summary all show the folded score, while the run detail still shows the point total.
+
+### Agentic KB Organizer Evals
+
+- **Eleven new L3–L5 `kb_org_*` tests** run the production tidy pass for real: the live planner prompt, real `Read`, `Grep`, `Glob`, `str_replace`, `write_file` and `delete_file` against a temporary vault, under the production per-step cap.
+- **The engine records why the loop stopped** — `final`, `max_turns`, `llm_error` or `duplicate_loop` — and keeps every tool path inside the vault.
+- **Scoring covers what matters** — real fixes, no-harm traps, edit discipline and an honest summary, with caps for corrupted or rewritten docs.
+- See [Evaluation: Agentic KB Organizer Evals](/evaluation/evaluation-workflow#agentic-kb-organizer-evals).
+
+### A Quieter, Safer Installer
+
+- **Never deletes your directory** — an existing non-git `EVONIC_HOME` is moved to a timestamped `.bak` directory instead of being removed, and clone, checkout and `pip` run quietly with the log shown only on failure.
+- **Finishes the job** — after installing it offers a terminal wizard or finishing in the browser, then offers to start Evonic and prints the URL. A failed setup no longer aborts the installer; it tells you how to retry.
+- **Unattended mode** — `EVONIC_YES=1` answers every prompt, runs `evonic setup --non-interactive` and starts the platform.
+- **It can install what is missing** — git, Python 3.9+ or the venv module through `brew`, `apt-get`, `dnf`/`yum`, `pacman`, `zypper` or `apk`, after showing you the exact command.
+- **Branch and fork installs** — `EVONIC_REF` installs a tag or branch instead of the latest release, and `EVONIC_REPO` clones another URL or path.
+- See [Installation](/getting-started/installation).
+
+### A Fresh Install Always Has a Password
+
+- **`evonic setup` asks for it** — and re-prompts on a bad password instead of skipping it. Leaving it empty, or using `--non-interactive`, generates a random password, prints it and saves it to `data/initial_admin_password` (mode `0600`).
+- **`evonic start` and `app.py` do the same** for an installed instance that has no password, so a dashboard can never be left with no way in.
+- **`evonic pass` applies immediately** — a running server re-reads the hash at sign-in, so no restart is needed. The login page guide and a first-sign-in note say where the generated password is.
+- See [Setup Wizard: Step 4](/getting-started/setup-wizard#step-4-password).
+
+### A CLI Banner That Knows the State
+
+- **The bare `evonic` command and a foreground `evonic start`** now open with the mascot and wordmark in a colour-of-the-day gradient, followed by a card with the version, whether the server is running and at which URL, and one real command as the tip of the day.
+- **It stays readable everywhere** — the mascot appears at 90+ columns, the wordmark alone when narrower, and everything is plain when the output is piped.
+
+### Improvements
+
+- **`describe_video`** — a new vision tool samples frames across a video into labelled 2×2 grids and describes them with the same vision chain as `describe_image`. It is auto-assigned when Vision is on and hinted when a video is attached. See [Tools: describe_video](/agents/tools#describe_video).
+- **Background jobs survive a restart** — the job registry is persisted in the database, so a detached job keeps running and an attached monitor keeps watching it on both the local and SSH backends. See [Background Jobs and Monitors](/agents/tools#background-jobs-and-monitors).
+- **A shared model picker for plugins** — `evModelPicker.open()` (`js/ev-model-picker.js`) is loaded on every page with the AI logos, and `GET /api/models/choices` returns the enabled chat models with what the picker shows. See [Plugin SDK: Model Picker](/plugins/sdk#model-picker).
+- **One-shot agent sessions can be resumed** — `ask()` takes an optional `key`; calls with the same sender and key share `__agent__oneshot__<sender>_<key>` instead of a new random session each time. From a one-shot session, `send_agent_message` waits for the reply in the same call and never forwards it, and identical calls from the same sender within 60 seconds are refused. See [Agent Messaging: One-Shot Sessions](/agents/agent-messaging#one-shot-sessions).
+- **`bash` refuses a `sleep` longer than ten seconds** and points at `monitor` instead, so a blocking wait cannot park a turn.
+- **WhatsApp media reaches the agent** — a download requests a media re-upload, audio and video are delivered, and a failed image, audio or video download is reported instead of silently dropped. A saved voice note or image also keeps its `original_filename`, so the attachment marker no longer drops the message. See [Channels: WhatsApp media](/agents/channels#whatsapp-media).
+- **The KB organizer audits a ledger-driven batch** — new docs, then changed ones, then the longest-unaudited docs plus their linked neighbours, with heuristic findings pre-computed in code. The agent is kept on the listed focus docs, vault-wide searches are forbidden, `privnt/` is not scanned, a manual run's sessions are kept for 7 days, and it is capped to two tool calls per step with a smaller Read window. See [Knowledge Base: The KB Organizer](/agents/knowledge-base#the-kb-organizer).
+- **Tool-calling evals share one workspace** — `write_file`, `read_file`, `bash`, `runpy` and `str_replace` mocks see the same files, so a written file can be read back and chained bash works. Runs stop at 50 turns, and a run still calling tools at the cap has its score halved, is marked failed and records `max_turns_exceeded`.
+- **`Grep` and `Glob` are cheaper and clearer** — the path and workspace are stat'ed in one backend call, an organizer's matched lines are trimmed to about 200 characters, and a truncated `Glob` says how to narrow the search.
+- **`read_file` window for the organizer** — the KB organizer reads in a 3000-character window and can open a doc by its bare slug; `skill:direxplorer:Read` is gone in favour of the core `read_file` tool.
+- **The LLM client recovers from a stalled generation** — it caps runaway reasoning and retries a `generation_timeout` with half the output budget and thinking turned off.
+- **Plugin exports are named and leaner** — the zip is `<id>-<version>.zip` and `.log` files are skipped, on top of the `.git` and `node_modules` skip.
+- **Agents grid is easier to scan** — each card is two columns with a 1:1 cropped avatar (7rem wide, 5rem under 420px) that requests the `large` avatar variant, the create-from-template modal gained a workplace picker, and generated avatars can be full squares with `?shape=square`.
+- **The chat timeline explains model switches** — a fallback entry names the model now in use, and a failed `!command` offers an **ask agent to check** link that quotes the command into the composer.
+- **Questions are easier to find** — the chat scrolls back to an open question card when you return to the tab, and again once history has rendered.
+
+### Behaviour Changes
+
+- **`evonic terminal` → `evonic chat`** — the command was renamed and the old spelling removed.
+- **Evaluation numbers changed meaning** — the headline score is now the folded 0–99.9 value derived from absolute points, not a weighted 0–1 average. Compare runs on the `/history/compare` page, which only measures the tests two runs share.
+- **A fresh installation always has an admin password** — if you did not type one, it was generated. Read it from the installer card or `data/initial_admin_password`, then change it with `evonic pass`.
+- **`evonic pass` no longer needs a restart** — the new password applies at the next sign-in of the running server.
+- **`ask_user_question` is unavailable in the terminal chat** — the agent is told to ask in plain text instead of waiting for a card that cannot be drawn.
+- **An agent on the global default now walks the whole default chain** — a failing main model falls through every configured fallback, not just one.
+- **Plugin export filenames changed** — a script that downloaded `<plugin_id>.zip` must expect `<plugin_id>-<version>.zip` when the manifest carries a version.
+
+### Bug Fixes
+
+- **An agent session used as a reply origin is a complete route again** — an `__agent__` origin no longer needs a separate `origin_session_id`, so a plugin verification answer is no longer delivered into a live human chat where memory writes are allowed. Human origins still require an explicit session id, and a forward into a vanished agent session is marked not-to-be-remembered.
+- **`monitor` is assigned wherever `bash` is** — the rule now lives in `tool_assignment.apply_implicit_tools` and is used by `build_tools()`, `runtime.py` and `prefetch.py`, so the tool is no longer listed and then rejected on every call. Bash hints mention `monitor` only when it is available.
+- **Intermediate responses are hidden again** — and the last one is revealed when `ask_user` stops the turn, so a model that writes a note before every tool call no longer buries the conversation. The text still lands in the timeline.
+- **`/dump` finds sub-agent sessions** — the session log is resolved through `ChatLog`, so a session kept under `/tmp` is found instead of reported missing.
+- **Dark-theme contrast** — user bubbles are darkened and send, scroll-to-bottom and filled buttons in Gruvbox Dark take a dark foreground, with plugin tab styles re-tinted through `EvTheme.retint`.
+
 ## v1.7.0 — 2026-11-17
 
 *A browser your agents can drive, a knowledge graph that actually scales, MCP servers over plain HTTP, and per-model reasoning effort — plus a Podman sandbox and self-registering Evonet nodes.*

@@ -90,16 +90,22 @@ Returns the live result matrix for the current run. The frontend polls this endp
 {
   "domains": {
     "math": {
-      "1": {"status": "passed", "score": 1.0, "duration_ms": 2340},
+      "1": {"status": "passed", "score": 1.0, "duration_ms": 2340,
+            "points": 1.0, "max_points": 1.0, "passed": 1, "count": 1},
       "2": {"status": "running", "score": null},
       "3": {"status": "pending", "score": null}
     }
   },
   "run_id": "a1b2c3d4-...",
   "model_name": "default",
-  "status": "running"
+  "status": "running",
+  "total_points": 41.5,
+  "max_points": 96.0,
+  "score": 24.1
 }
 ```
+
+*Changed in v1.8.0* — each cell also reports `points`, `max_points`, `passed` and `count`, and the response gains `total_points`, `max_points` and the folded `score` (0–99.9). See [Evaluation: The Displayed Score](/evaluation/evaluation-workflow#8-the-displayed-score).
 
 ## Poll Logs
 

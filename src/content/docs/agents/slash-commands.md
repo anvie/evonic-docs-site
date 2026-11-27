@@ -364,6 +364,26 @@ Conditions are OR-combined, so a monitor fires on the first one that becomes tru
 > Job #42 exited with code 0 (build succeeded).
 ```
 
+#### Surviving a Restart (v1.8.0)
+
+The job registry is now written to the database instead of living only in memory, so restarting Evonic no longer loses track of running work:
+
+- A **detached job keeps running** — it was started outside the server process, and the restart does not stop it.
+- Its `job_id` still resolves afterwards, so the agent can attach a monitor to a job it started before the restart.
+- An **attached monitor keeps watching** the live process, on both the local and the SSH backend. Monitors were already persisted as scheduler jobs; now the job they point at survives too.
+- The **Session State** panel still lists the job, with its live status, exit code and monitor state.
+
+The one thing a restart cannot preserve is a process that was running *inside* the server's own subprocess tree. Detached jobs run outside it, which is exactly why they are the recommended way to run long work.
+
+**Example — restart while a build runs:**
+
+```
+> Start the build in the background, then watch it.
+> Started job #57 (running unwatched). Monitor attached — I'll tell you when it exits.
+... (server restarts) ...
+> Job #57 exited with code 0 (build succeeded).
+```
+
 ---
 
 ### `/investigate`

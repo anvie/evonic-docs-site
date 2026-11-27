@@ -223,4 +223,8 @@ Download an installed plugin as a zip from its page, or through the API:
 curl -O -J http://localhost:8080/api/plugins/session-recap/export
 ```
 
-The archive is rebuilt from the plugin directory, so it contains only what a plugin needs. In v1.7.0 the export **skips `.git` and `node_modules`**, so an exported plugin no longer carries a repository or a dependency tree. Compiled bytecode (`.pyc`) and dot-files are skipped too.
+The archive is rebuilt from the plugin directory, so it contains only what a plugin needs. **It skips `.git`, `node_modules`, `.log` files, compiled `.pyc` and dot-files**, so an exported plugin carries neither a repository nor a dependency tree nor its own logs. The download is named `<id>-<version>.zip` when the manifest has a version (`<id>.zip` otherwise), so two exports do not collide.
+
+:::caution[Scripts that download exports]
+Before v1.8.0 the filename was `<id>.zip`. If a script expects that exact name, update it to `<id>-<version>.zip` — or read the `Content-Disposition` header.
+:::

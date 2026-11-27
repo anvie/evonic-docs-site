@@ -94,6 +94,8 @@ When a Workplace is assigned:
 
 To remove a Workplace, set the dropdown back to **None (use workspace)**.
 
+*New in v1.8.0:* you can also pick the Workplace at creation time. The **create-from-template** modal has its own **Workplace** field, so an agent built from a template starts on the intended machine instead of the default workspace.
+
 ## Switching Workplaces Mid-Chat
 
 *Introduced in v1.5.6.*

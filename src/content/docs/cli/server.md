@@ -10,7 +10,7 @@ Commands for starting, stopping, checking status, and viewing logs of the Evonic
 Start the Flask server.
 
 ```bash
-evonic start [--port PORT] [--host HOST] [--debug] [-f]
+evonic start [--port PORT] [--host HOST] [--debug] [-d]
 ```
 
 | Flag | Required | Description |
@@ -18,28 +18,60 @@ evonic start [--port PORT] [--host HOST] [--debug] [-f]
 | `--port` | No | Port number (default: from config or 8080) |
 | `--host` | No | Host to bind (default: `0.0.0.0`) |
 | `--debug` | No | Enable debug mode |
-| `-f, --foreground` | No | Run server in foreground (blocking mode) |
+| `-d, --daemon` | No | Run the server in the background. Without it, the server runs in the foreground |
 
 **Example:**
 
 ```bash
-# Start on default port
-evonic start
+# Start in the background
+evonic start -d
 
-# Start on custom port
-evonic start --port 9000
+# Start on a custom port
+evonic start -d --port 9000
 
-# Start in foreground with debug mode
-evonic start -f --debug
+# Run in the foreground with debug mode
+evonic start --debug
 ```
 
-**Output:**
+**Output (background):**
 
 ```
-Server started (PID: 12345)
+Server started in background (PID: 12345)
 Host: 0.0.0.0
 Port: 8080
 URL: http://localhost:8080
+```
+
+*New in v1.8.0:* if the installation has a super agent but no admin password, `evonic start` generates one, prints it in a card and saves it to `data/initial_admin_password` (mode `0600`). A dashboard can no longer come up with no way to sign in. A fresh installation without a super agent is left to the setup wizard, which asks for a password itself.
+
+A foreground start also prints the [startup banner](/getting-started/installation#the-startup-banner) with the version, server state, URL and a tip of the day.
+
+## `evonic pass`
+
+Set or change the dashboard password.
+
+```bash
+evonic pass
+```
+
+**If a password is already set**, it asks whether to change it, verifies the current password, then asks for the new one twice. **If none is set**, it goes straight to the new password.
+
+- The minimum length is **6 characters**.
+- The new hash is written to `.env` and applies **at the next sign-in** — a running server re-reads it, so no restart is needed. (Before v1.8.0 you had to restart.)
+- It removes `data/initial_admin_password`, because that file only exists to hand over a generated password.
+
+**Example:**
+
+```bash
+$ evonic pass
+Admin password is already configured.
+Change password? [y/N]: y
+Current password:
+New password:
+Confirm password:
+Password changed successfully.
+
+The server is running (PID 12345); the new password applies at the next sign-in.
 ```
 
 ## `evonic stop`

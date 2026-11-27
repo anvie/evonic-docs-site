@@ -23,6 +23,17 @@ The Runpy tool executes Python code in an isolated environment. It provides a sa
 
 The Bash tool executes shell commands in an isolated container. It allows agents to run any shell command, but with safety restrictions to prevent damage.
 
+### Long waits
+
+*Changed in v1.8.0.*
+
+`bash` is for work that finishes. Two guards keep a turn from parking on a command that never returns:
+
+- **`sleep` longer than ten seconds is rejected.** The heuristic safety rule flags it as a long sleep, and the result points at the `monitor` tool instead. A short sleep — nine seconds or less — is still fine for pacing a check.
+- **A long-running command is not run directly.** The long-running guard answers with the exact wrapper script to run instead: the command goes into tmux, screen or `nohup`, gets a log file, and returns a `job_id`.
+
+When `monitor` is not assigned to the agent, the hints say so and suggest short waits between checks instead of one long block.
+
 ### Safety
 
 The `runpy`, `bash`, `read_file`, and `write_file` tools are protected by a **multi-layer HMADS (Heuristic Mal-Activity Detection System)** that uses a scoring-based approach:
@@ -56,6 +67,38 @@ Both tools return structured output with:
 - `stderr`: Standard error (if any)
 - `exit_code`: Return code
 - `error`: Error message (if the command was blocked)
+
+## Background Jobs and Monitors
+
+*Introduced in v1.2.0. Jobs now persist across a restart in v1.8.0.*
+
+A background process is never watched by default. Spawning one is silent, so an unrelated `nohup` finishing cannot derail the conversation. The job is still visible: the `/jobs` command and the Session State panel list it, and the `bash` result carries a `job_id`.
+
+When the outcome matters, the agent attaches a monitor:
+
+```python
+monitor(
+    action="attach",
+    target={"job_id": "job42"},
+    when={"on_exit": True},
+    note="build of the release branch",
+)
+```
+
+| Condition | Fires when |
+|---|---|
+| `on_exit` | The process ends, whatever the exit code |
+| `on_failure` | The process ends non-zero |
+| `log_match` | A regex matches the log |
+| `shell` | A shell predicate exits 0 |
+
+Monitors are one-shot: they notify once, then remove themselves. They are persisted as scheduler jobs, capped at 10 per session, and default to a 6-hour expiry.
+
+**Since v1.8.0 the job registry is also persisted.** A detached job keeps running through a server restart, its `job_id` still resolves, and an attached monitor keeps watching the live process on both the local and SSH backends. See [/detach and monitors](/agents/slash-commands#job-visibility--monitors).
+
+:::tip[`monitor` travels with `bash`]
+`monitor` is now assigned wherever `bash` is, so an agent that can start a background job can always ask to be told when it finishes.
+:::
 
 ## Additional Built-in Tools
 
@@ -202,6 +245,43 @@ Evonic then:
 If the current model cannot see images, the agent instead receives the stored file path and can pass it to `describe_image`.
 
 Limits: PNG, JPEG and WebP up to 4 MB each, at most four images per result. Anything else is skipped and reported in the result.
+
+### `describe_video`
+
+*Introduced in v1.8.0.*
+
+`describe_video` lets an agent watch a video. It samples frames evenly across the duration, packs them four at a time into 2×2 grids with each cell labelled by its timestamp, and asks a vision model what is happening.
+
+```python
+describe_video(path="/workspace/uploads/demo.mp4")
+```
+
+```python
+describe_video(
+    path="/workspace/uploads/onboarding.webm",
+    query="Which step does the user get stuck on?",
+)
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `path` | string | Path to the video file (required) |
+| `query` | string | Optional question about the video |
+
+**What it does:**
+
+- Accepts `.mp4`, `.m4v`, `.mov`, `.webm`, `.mkv`, `.3gp` and `.avi` up to **100 MB**.
+- Uses `ffmpeg`/`ffprobe` to read the duration and extract frames, with timestamps placed in the slot centres so black intros and outros are skipped.
+- Builds 1 to 4 grids depending on length: up to 15 seconds gets one grid, up to a minute gets two, up to three minutes gets three, and longer videos get four.
+- Sends the grids through **the same vision-model chain as `describe_image`** — the agent's own vision model first, then the global vision chain.
+
+**When an agent gets it:** the tool is auto-assigned when the agent's **Vision enabled** setting is on, and a video attachment adds a hint naming the tool. Video analysis is visual only — the audio track is not transcribed; use [`transcribe_audio`](#transcribe-audio) for that.
+
+:::note
+Video needs `ffmpeg` and `ffprobe` installed on the host running Evonic. If either is missing, the tool says so instead of failing silently.
+:::
 
 ### `save_artifact`
 
@@ -416,6 +496,19 @@ The `patch` tool now uses **tiered fuzzy matching** with three fallback levels:
 3. **Unescape-tolerant** — handles JSON `\\uXXXX` escapes and smart quotes
 
 This makes the `patch` tool more reliable, especially when the LLM produces diffs with minor formatting inconsistencies.
+
+## File Tools
+
+*Refined in v1.8.0.*
+
+The everyday file tools gained a few changes that matter when an agent works in a large vault:
+
+- **`Grep` and `Glob` are cheaper** — the path and the workspace are stat'ed in a single backend call instead of two round-trips, so a search costs less on a remote or sandboxed workplace.
+- **Organizer results are trimmed** — when the KB organizer runs `Grep`, each matched line is cut to about 200 characters so more matches fit inside its output cap.
+- **A truncated `Glob` explains itself** — when the result is cut off, it now says how to narrow the search (a deeper path, a tighter pattern) instead of just stopping.
+- **`read_file` reads in a 3000-character window for the organizer** — the KB organizer often runs on a small-context model and reads several docs per turn, so it gets a smaller page from every read. Other agents keep the normal window.
+- **A bare slug resolves to a document** — the organizer is shown docs by slug, so `read_file("acme-corp")` opens `acme-corp.md` when the exact path does not exist.
+- **`skill:direxplorer:Read` is gone** — the core `read_file` tool replaces it, so there is one fewer skill tool to load and the organizer uses the same read path as every other agent.
 
 ## The `/_self/` Virtual Path
 

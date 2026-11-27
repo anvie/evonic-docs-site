@@ -137,6 +137,7 @@ A template's system prompt can include parameters. When you simulate or instanti
 - **Editor + simulation panel** — `/template/<id>` lets you edit a template and *simulate* it: an ephemeral, throwaway run through the real runtime so you can see exactly how the agent behaves before you commit. Simulations are rate-limited because they use real LLM compute.
 - **Render preview** — a "what will this look like" preview showing the resolved prompt and configuration for a given set of parameters.
 - **Instantiate** — "what will this do" → create a real agent from the template in one step.
+- **Pick a workplace while creating** *(v1.8.0)* — the create-from-template modal gained a **Workplace** picker, so a new agent can start on the right machine (or on the local workspace) without opening its settings afterwards.
 
 ### Create from a template via API
 
@@ -171,6 +172,12 @@ ID        Name         Status   Tools  Channels
 siwa      Siwa Miwa    enabled     10         1
 claimg    ClaimGuard   enabled      7         0
 ```
+
+### The agents grid *(v1.8.0)*
+
+The web dashboard's agent list (`/agents`) draws each agent as a two-column card: a square, edge-to-edge avatar in a 7rem media column on the left, and the name, badges and description on the right. Under 420px the avatar column narrows to 5rem, so the card still fits a phone.
+
+The card requests the **`large`** avatar variant rather than scaling the 64px thumbnail up, so photos stay sharp. Generated avatars (initials, marble, beam and the rest) are rounded by default; add `?shape=square` to the avatar URL to render them as full squares instead.
 
 ## Getting Agent Details
 
@@ -306,14 +313,17 @@ gpt-4, gpt-4-mini, llama3.2:3b
 
 #### Global Default Model Fallback
 
-*Introduced in v1.1.0.*
+*Introduced in v1.1.0. Became a full chain in v1.8.0.*
 
-In addition to per-agent model fallback chains, you can now set a **global default fallback model** that applies across all agents. Configure the `default_model_fallback_id` setting to define a platform-wide backup model.
+An agent with no model of its own runs on the **default model chain**, not a single model. Configure the main model and up to five fallbacks in **System › General › Models & Routing**; the runtime walks the chain from top to bottom.
 
 **Behavior:**
-- When an agent's primary model times out or returns a transient error, and the agent has no fallback chain configured, the global fallback is used
-- The `/model` slash command output is now fallback-aware — it displays both the active model and any fallback that is currently engaged
-- `describe_image` (vision tool) also falls back on rate limits and transient errors, using the global fallback when no per-agent vision fallback is set
+- When the agent's model times out or returns a transient error, and the agent has no fallback of its own, the global chain is tried in order
+- Models that are disabled or deleted are skipped instead of stopping the chain
+- The `/model` slash command output is fallback-aware — it shows the active model and the fallback in use
+- `describe_image` and `describe_video` use the **vision chain** on the same page, and fall back to the global default model when it is empty
+
+See [Models: Main-Plus-Fallback Model Chains](/system/models#main-plus-fallback-model-chains) for the picker and storage details.
 
 **Also new in v1.1.0:** You can now configure a dedicated **Evaluation Model** setting (#732) for the evaluator pipeline, separate from the agent's main model.
 

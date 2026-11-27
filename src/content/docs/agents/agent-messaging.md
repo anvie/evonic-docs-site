@@ -87,6 +87,31 @@ Key points:
 See [Sub-Agents](/agents/sub-agents) for the complete sub-agent system documentation.
 
 
+## One-Shot Sessions
+
+*Introduced in v1.8.0.*
+
+Some callers do not want a conversation — they want one answer. `ask()` is the programmatic path for that: it delivers a `[TAG] message` to an agent in a fresh session, runs a normal turn, and returns the reply. Plugins and server code use it when they want an agent's configured model and limits rather than a direct provider call.
+
+Two refinements in v1.8.0:
+
+- **Optional `key`** — every call normally gets its own random session, `__agent__oneshot__<sender>_<random>`. Pass `key` and every call with the same sender and key shares `__agent__oneshot__<sender>_<key>`, so a follow-up question continues the earlier exchange instead of starting cold. The key accepts letters, digits, `_` and `-`, up to 64 characters.
+- **One-shot callers wait, and never forward** — when the calling turn belongs to a one-shot session, `send_agent_message` waits for the reply inside the same call and does not forward it. There is no human chat to deliver it to, and a late reply would have no turn to land in. The reply goes back to the caller.
+
+```python
+from backend.agent_oneshot import ask
+
+answer = ask(
+    "reviewer",
+    "Summarise the diff in PR #412.",
+    sender="deploy_plugin",
+    key="pr-412",          # same sender + key → same session next time
+)
+print(answer["reply"])
+```
+
+One-shot sessions are never turned into memory: the summarizer skips them, so a question and its answer cannot leave notes behind in the asked agent's knowledge base. They are removed after their TTL (two hours by default).
+
 ## Guard Rails
 
 The messaging system enforces several layers of protection against abuse and infinite loops.
@@ -98,6 +123,7 @@ The messaging system enforces several layers of protection against abuse and inf
 - **Global rate limit**: Maximum **30 messages per minute** per sender across all targets
 - **Fan-out limit**: Maximum **5 unique targets** per 5-second window (one LLM turn)
 - **Depth limit**: Maximum **3 hops** in a chain (A→B→C→stop) to prevent cascading loops
+- **Duplicate guard**: Identical calls — same target, message, session and variables — from the same sender within **60 seconds** are refused, which catches a model that repeats itself
 
 ### Inter-Agent Restart Requires Approval
 

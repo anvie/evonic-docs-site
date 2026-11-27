@@ -135,17 +135,41 @@ Set a password to secure your web dashboard. This is used for logging in at `/lo
 
 - Minimum **6 characters**
 - Enter the password twice for confirmation
+- A bad password (too short, or a mismatch) is rejected and asks again — the wizard will not skip ahead without one
 
 Click **Create Platform** to finish the setup.
 
-:::note[Seeing "Password not configured"?]
-*Updated in v1.7.0.*
+### If you leave it empty
 
-If you open `/login` before a password exists, Evonic now says **Password not configured** and disables the form instead of letting every sign-in attempt fail. Fix it in one minute:
+*Changed in v1.8.0.*
+
+A fresh installation always ends with a password you can use. If you press Enter instead of typing one — or run `evonic setup --non-interactive` — Evonic:
+
+1. generates a random password,
+2. prints it in a card after setup (and on the installer's closing card),
+3. saves the plain text to `data/initial_admin_password` with mode `0600`,
+4. and stores only its hash in `.env`.
+
+Read it from the card, or from the file:
+
+```bash
+cat data/initial_admin_password
+```
+
+Then change it to something you will remember:
+
+```bash
+evonic pass
+```
+
+`evonic start` and `app.py` apply the same guarantee to an installed instance that somehow has no password: they generate one before serving the dashboard.
+
+:::note[Seeing "Password not configured"?]
+This should no longer happen on a fresh install. If it does, the instance has neither a typed nor a generated password:
 
 1. Run `./evonic pass` (or `evonic pass` if it is on your `PATH`).
 2. Choose a password of at least 6 characters.
-3. Reload the page and sign in.
+3. Reload the page and sign in — **no restart is needed**.
 
 On a fresh install the page also links straight to this setup wizard.
 :::
@@ -163,7 +187,7 @@ Once you click **Create Platform**, Evonic:
 5. Writes the system prompt to `agents/{agent_id}/SYSTEM.md`
 6. Copies the default knowledge base file
 7. Enables all installed plugins and skills
-8. Saves your admin password to `.env`
+8. Saves the password hash to `.env` — if you left the password empty, the generated password is printed and written to `data/initial_admin_password`
 9. Redirects you to the agent detail page at `/agents/{agent_id}`
 
 ---

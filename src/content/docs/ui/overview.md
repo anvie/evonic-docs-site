@@ -130,6 +130,14 @@ Notifications are deliberately quiet when you are already looking at the answer:
 
 Each question or approval also notifies **at most once per browser**, and its notification closes automatically once it is resolved. A tab that stops reporting (closed or frozen) stops counting as focused after about 45 seconds, so a stale tab can't mute your notifications forever.
 
+## Chat Timeline Additions (v1.8.0)
+
+Three small changes make the chat explain itself better:
+
+- **A model switch is visible.** When an agent falls back to another model, the thinking timeline gains an entry naming the model now in use — no more guessing why the tone or speed changed.
+- **A failed `!command` offers a fix.** If an inline `!command` fails, the message includes an **ask agent to check** link. Clicking it quotes the command into the composer, so you can ask the agent to investigate without retyping it.
+- **Open questions stay reachable.** The chat scrolls back to an open question card when you return to the tab, and again once history has rendered, so a pending question does not scroll away.
+
 ## Quick Reference: UI Shortcuts
 
 | Shortcut | Action |

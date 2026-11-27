@@ -185,6 +185,23 @@ Agents connected to WhatsApp can now detect and participate in **group chats**. 
 #### WhatsApp Pair-Sync
 When using multiple numbers, the platform uses a "Pair-Sync" mechanism to ensure that QR-code authentication is synchronized across the cluster, preventing session drops during server failover.
 
+#### WhatsApp Media
+
+*Improved in v1.8.0.*
+
+Media sent to a WhatsApp bot reaches the agent instead of disappearing:
+
+- **A download requests a media re-upload** when the first attempt fails, which is what WhatsApp needs once a media URL has expired.
+- **Audio and video are delivered**, not just images. A voice note is saved as an attachment for `transcribe_audio`; a video is passed to the agent, natively when the agent has video enabled, otherwise as a note the agent can act on.
+- **A failed download is reported** — a captionless image, audio or video that could not be fetched now arrives as `[Image download failed]` (or `[Audio …]`, `[Video …]`) instead of being dropped as an empty message.
+- **Saved media keeps its original filename**, so the attachment marker is truthful and the message is stored rather than raising an error mid-handler.
+
+Saved images, voice notes and documents land in the session's attachments, so the usual tools — `describe_image`, `transcribe_audio`, `read_attachment` — can work on the original bytes.
+
+:::note
+A success message is not a promise about content. If WhatsApp reports a download failure, the agent gets the placeholder text and can ask you to resend; it will not pretend it saw the file.
+:::
+
 ## Configuration
 
 You can configure channels through the Web UI or directly via the API.

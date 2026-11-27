@@ -130,24 +130,29 @@ If a vision-capable model reports that it cannot see an image, make sure the age
 
 ## Vision Pipeline Fallbacks
 
-*Introduced in v1.1.0.*
+*Introduced in v1.1.0. Reworked into a model chain in v1.8.0.*
 
-Evonic includes a multi-layered vision fallback system to ensure image processing never stalls, even when the primary vision model is unavailable or rate-limited.
+Evonic includes a multi-layered vision fallback system to ensure image and video processing never stalls, even when the primary vision model is unavailable or rate-limited.
 
 ### How It Works
 
-1. **Primary vision model** — the model configured in the agent's model settings is tried first
-2. **Secondary fallback** — if the primary model returns a rate limit or transient error, a secondary vision model (configurable via environment variables and the Web UI) takes over
-3. **Third fallback** — a third fallback model is tried if both primary and secondary fail
+The tools try models in this order:
 
-The `describe_image` tool automatically cascades through these fallbacks, so the agent never returns a "cannot see image" error due to a temporarily unavailable model.
+1. **The agent's own vision model**, when one is set on the agent
+2. **The main model of the Vision chain** — configured in **System › General › Models & Routing**
+3. **The Vision chain's fallbacks**, in order (up to five)
+4. **The agent's current model**, if it supports vision
+5. **Any enabled vision-capable model**, as a last resort
+
+Models that are disabled, deleted or do not support vision are skipped, so one stale slot does not break the rest.
+
+The `describe_image` and `describe_video` tools cascade through these automatically, so an agent does not return a "cannot see image" error because a model is temporarily unavailable.
 
 ### Configuration
 
-| Setting | How to Configure |
-|---------|-----------------|
-| **Vision fallback model** | Set via the **Vision Fallback** field in the agent's model settings, or via the `EVONIC_VISION_FALLBACK_MODEL` environment variable |
-| **Tertiary fallback** | Configured in `EVONIC_VISION_FALLBACK_MODEL_3` environment variable |
+Set the **Vision models** chain in **System › General › Models & Routing**. The picker only offers models with **Vision Supported** enabled, and the card shows an `n/max` fallback count.
+
+See [Models: Main-Plus-Fallback Model Chains](/system/models#main-plus-fallback-model-chains) for the picker details.
 
 ### Auto-Conversion & Compression
 

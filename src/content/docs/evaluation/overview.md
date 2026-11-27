@@ -5,7 +5,7 @@ sidebar:
   order: 0
 ---
 
-The Evonic evaluation engine lets you test LLM performance across multiple domains with structured, repeatable, and scoring-based evaluations. Each test goes through a multi-pass pipeline that produces a normalized score from 0.0 to 1.0.
+The Evonic evaluation engine lets you test LLM performance across multiple domains with structured, repeatable, scoring-based evaluations. Each test goes through a multi-pass pipeline and earns **absolute points**; a run's total is the sum of what its own tests earned.
 
 ## What You'll Find Here
 
@@ -29,9 +29,25 @@ This section covers everything you need to know about evaluation in Evonic:
 3. **PASS 1** — sends the full prompt to the LLM and receives a response
 4. **Evaluator Routing** — routes the response to the right evaluator strategy
 5. **PASS 2 (optional)** — extracts the final answer in a strict format for certain evaluators
-6. **Scoring** — produces a score (0.0–1.0) and pass/fail status
-7. **Aggregation** — computes weighted scores per domain/level
-8. **Persistence** — saves everything to SQLite
+6. **Scoring** — the evaluator returns a 0.0–1.0 score and a pass/fail status
+7. **Points** — that score becomes `score × level × weight` points for the test
+8. **Aggregation** — the run total is the plain sum of those points, also grouped per domain and level
+9. **Persistence** — saves the run, each result's arithmetic and a test-set fingerprint to SQLite
 
 See [Evaluation Workflow](/evaluation/evaluation-workflow) for the full breakdown, or jump straight to [Test Definitions](/evaluation/test-definitions) to start writing your own tests.
+
+## Two Numbers, One Result
+
+*Changed in v1.8.0.*
+
+A finished run shows two numbers:
+
+| Number | What it is | Where it comes from |
+|---|---|---|
+| **Score** (0–99.9) | The headline, folded into two digits | `100 × (1 - e^(-total_points / 150))` |
+| **Total points** | The raw sum of the run's own tests | `Σ (score × level × weight)` |
+
+The score is **derived, not stored as the raw result**. It depends only on the run's own points, so adding tests later never changes an old score, and more points never produce a lower one. Use the score to compare runs and read the leaderboard; use the point total when you want to know exactly how much work a run earned.
+
+Because runs can execute different test sets, the leaderboard ranks best points **within one test set**, and `/history/compare` compares two runs only on the tests they share. See [Evaluation Workflow: Comparing Two Runs](/evaluation/evaluation-workflow#comparing-two-runs).
 

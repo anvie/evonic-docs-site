@@ -2,7 +2,7 @@
 title: Configuration Reference
 description: Complete reference for all environment variables and configuration options, including v0.2.0 additions for channels, allowlists, WhatsApp, and approval settings.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 Configuration comes in three layers:

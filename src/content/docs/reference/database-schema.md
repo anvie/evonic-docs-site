@@ -2,7 +2,7 @@
 title: Database Schema
 description: Complete SQLite database schema reference.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 The application uses a single SQLite database (`evonic.db`) with tables for evaluation results, test definitions, and the agent platform.

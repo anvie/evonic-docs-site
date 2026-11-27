@@ -167,6 +167,47 @@ Agents now receive automatic **coaching prompts** that instruct them to:
 See [Tools: graph_query](/agents/tools) for the full tool reference.
 
 
+## The KB Organizer
+
+*Reworked in v1.8.0.*
+
+The **KB Organizer** (also called the Vault Janitor) is a background sub-agent that keeps an agent's vault tidy: duplicate docs, missing links, stale frontmatter, broken wiki-links. It runs daily at the time set under **System › General › Models & Routing** (default 03:00), and on demand with `/kb-organize`.
+
+It does real edits, not suggestions: it reads the vault with `Grep`, `Glob` and `read_file`, then fixes what it finds with `str_replace`, `write_file` and `delete_file`.
+
+### What it works on
+
+Since v1.8.0 the organizer does not wander the whole vault. It audits a **ledger-driven batch**, chosen in code before the agent starts:
+
+1. **New docs** that have never been audited
+2. **Changed docs** whose content moved since the last pass
+3. **The longest-unaudited docs**, plus their linked neighbours
+
+That fixes an old failure mode where new files were skipped forever. Heuristic findings — suspicious frontmatter, dangling links, repeated names — are pre-computed in code and handed over as **candidates to verify**, because many are false positives. The agent judges them instead of trusting them.
+
+The agent is then kept on the listed focus docs: it may explore only to check them, and **vault-wide searches are forbidden**. `privnt/` is not scanned at all.
+
+### Why it is careful
+
+- **Two tool calls per step.** Extra calls are dropped, so a small-context model cannot overflow in one turn.
+- **A smaller Read window** — 3000 characters per read instead of the normal page.
+- **At least one concrete fix every two or three docs**, so a run cannot spend its budget reading.
+- **Manual runs keep their session for 7 days**, so you can inspect what happened.
+
+### Which model it uses
+
+The organizer picks its model in this order:
+
+1. The **KB Organizer model** in System settings
+2. The `EVOMEM_KB_ORGANIZER_MODEL` environment variable
+3. The parent agent's own model
+
+Its fallbacks come from the **KB Organizer model & fallbacks** chain. With none configured, a distinct organizer model falls back to the global default model; otherwise the runtime walks the default model's own chain.
+
+:::tip[Read before you trust]
+A single tidy pass is not a guarantee. Open the Session State panel or the organizer's session to see what it changed, especially after the first run on a large vault.
+:::
+
 ## The 3D Knowledge Graph
 
 *Introduced in v1.7.0 — replaces the previous d3 + SVG renderer.*
