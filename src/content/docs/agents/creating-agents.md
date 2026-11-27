@@ -209,11 +209,16 @@ New agents come with several capabilities enabled by default:
 | Capability | Description |
 |---|---|
 | **Vision** (`vision_enabled`) | Agent can process images sent through supported channels (e.g., Telegram) |
+| **Audio** (`audio_enabled`) | Agent can transcribe audio sent through supported channels (via `transcribe_audio`) |
 | **Agent ID Injection** (`inject_agent_id`) | The agent's own ID is injected into its system prompt so it knows its identity |
 | **Date/Time Injection** (`inject_datetime`) | Current date and time are injected into the system prompt each turn |
 | **Intermediate Responses** (`send_intermediate_responses`) | Tool results and intermediate steps are sent as visible messages to the user in real-time |
 | **Agent State** (`enable_agent_state`) | Plan/Execute mode system is active; state persists across conversation turns and summarization |
 | **Attachments** (`attachments_enabled`) | Files sent through a channel are saved and readable by the agent (default limit: 20 MB). Enabled by default for newly created agents since v1.5.0 |
+
+The **super agent** created during first-time setup (`/setup`, `evonic setup`) starts
+with Vision, Audio and Attachments all enabled, so the platform's default operator
+can accept images, voice notes and documents immediately after installation.
 
 These capabilities can be toggled per-agent in the **General** tab.
 
@@ -228,6 +233,7 @@ The agent detail page (`/agents/<id>`) has five tabs:
 | **Name** | Display name |
 | **Description** | Short description |
 | **Model Override** | Use a different model than the default (leave empty for default) |
+| **Reasoning Effort** | Per-agent override for models that accept a reasoning hint (`low`/`medium`/`high`/`max`); leave on *Inherit from model* for the model's value (v1.7.0) |
 | **System Prompt** | The agent's persona and instructions |
 | **Workspace Directory** | Custom filesystem directory for the agent's file operations (optional, defaults to `agents/<agent_id>/workspace/`) |
 | **Timeout Retries** | Number of times to retry the LLM call if it times out (default: 1) |
@@ -310,6 +316,28 @@ In addition to per-agent model fallback chains, you can now set a **global defau
 - `describe_image` (vision tool) also falls back on rate limits and transient errors, using the global fallback when no per-agent vision fallback is set
 
 **Also new in v1.1.0:** You can now configure a dedicated **Evaluation Model** setting (#732) for the evaluator pipeline, separate from the agent's main model.
+
+### Reasoning Effort
+
+*Introduced in v1.7.0.*
+
+Some OpenAI-compatible providers — DeepSeek is the usual one — accept a `reasoning_effort` hint that tells the model how hard to think. You can set it **per model** in the model modal and **per agent** here, without cloning the model.
+
+Set it in the **General** tab, next to the model fields:
+
+| Choice | What happens |
+|--------|--------------|
+| **Inherit from model** (default) | The model's value is used |
+| `low` | Least thinking, fastest |
+| `medium` | Balanced |
+| `high` | More thinking |
+| `max` | Most thinking — slowest and most tokens |
+
+The value actually sent is resolved as **agent override → model value → key absent**, so leaving this on *Inherit* keeps the model's setting and clearing it never invents one. Values are matched case-insensitively and an invalid value is rejected.
+
+**Example:** most of your agents share a `deepseek-reasoner` model set to `high`. One research agent should think harder, so set its Reasoning Effort to `max`. A chatty support agent should be cheap, so set it to `low`. The model row is never edited, so every other agent keeps `high`.
+
+The setting travels with the agent through **clone**, **export** and **import**. See [Models: Reasoning Effort](/system/models#reasoning-effort) for the model-level side.
 
 ### Workspace Directory
 

@@ -33,6 +33,42 @@ evonic plugin install ./my_plugin.zip --force
 
 Navigate to the plugin management page and upload your plugin zip file.
 
+### What a zip may contain
+
+*Updated in v1.7.0.*
+
+A plugin zip may ship compiled Python modules alongside sources — handlers, routes and tool implementations — so a plugin can be distributed without its `.py` sources being the only form.
+
+Zip validation is also more forgiving. It **ignores junk paths** instead of rejecting the whole upload:
+
+- `.pytest_cache/`
+- `__pycache__/`
+- `.DS_Store`
+- `*.bak-*`
+
+If the archive has junk files, they are skipped and the plugin still installs.
+
+## Update a Plugin
+
+*Introduced in v1.7.0.*
+
+Installing a newer zip over an existing plugin now has a review step.
+
+1. Upload the newer zip on the plugin's page.
+2. Evonic shows a **per-file diff** of what will change.
+3. Confirm — a **second dialog** asks you to acknowledge what you are replacing.
+4. The update is applied, and the plugin is reloaded.
+
+If anything fails during the apply, the update is **rolled back automatically** to the previous version, so a broken zip does not leave you with half a plugin.
+
+:::note[Skills keep their settings]
+The same flow updates **skills**, and a skill update keeps its saved `config.json` — your settings survive the new version.
+:::
+
+The underlying endpoints are `POST /api/plugins/<id>/update/preview`, `.../update/apply` and `.../update/discard`, so a scripted deployment can stage, apply or abandon an update too.
+
+Each plugin also declares a `min_evonic_version` in its manifest; an older Evonic refuses to install, enable or load it rather than failing at runtime.
+
 ## Uninstall a Plugin
 
 Remove a plugin from the platform.
@@ -179,3 +215,12 @@ evonic plugin config session-recap --set MIN_MESSAGES 10
 |--------|-------------|
 | `--set KEY [VALUE ...]` | Set configuration key=value pairs |
 
+## Export a Plugin
+
+Download an installed plugin as a zip from its page, or through the API:
+
+```bash
+curl -O -J http://localhost:8080/api/plugins/session-recap/export
+```
+
+The archive is rebuilt from the plugin directory, so it contains only what a plugin needs. In v1.7.0 the export **skips `.git` and `node_modules`**, so an exported plugin no longer carries a repository or a dependency tree. Compiled bytecode (`.pyc`) and dot-files are skipped too.

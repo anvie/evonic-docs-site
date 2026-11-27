@@ -167,6 +167,34 @@ Agents now receive automatic **coaching prompts** that instruct them to:
 See [Tools: graph_query](/agents/tools) for the full tool reference.
 
 
+## The 3D Knowledge Graph
+
+*Introduced in v1.7.0 — replaces the previous d3 + SVG renderer.*
+
+The **Knowledge** tab draws your documents as a 3D graph: documents are nodes, `[[wiki-links]]` are edges. The renderer is WebGL (three.js), so it stays smooth with tens of thousands of nodes instead of stalling the page.
+
+### What you see
+
+- **It orbits by default.** The graph turns slowly so you can read the shape of a vault without touching anything.
+- **Click to fly in.** Clicking a node — or a search result — stops the orbit, flies the camera to that node and opens a balloon with its title and description. Clicking the balloon opens the editor.
+- **Big nodes are important.** Nodes are drawn larger the more references they receive, and **lightly referenced nodes hide as you zoom out** (level of detail). Zoom in and they come back.
+- **Free orbiting.** Once you grab the canvas, the camera is yours; there is no forced camera path.
+
+### Behind the scenes
+
+- The force layout runs in a **Web Worker**, so layout never blocks the rest of the page.
+- Nodes and edges are drawn as single draw calls rather than one DOM element per link, which is what makes a large graph cheap.
+- Thumbnail nodes are ordered by depth so the front-most nodes are drawn last.
+
+:::note
+The graph is a **view**, not storage. Editing a node edits the Markdown document; deleting one deletes the file. Nothing about your KB layout depends on the renderer.
+:::
+
+### Finding things in a big vault
+
+- Use the graph's search box to jump: typing a title and picking a result flies the camera to that node.
+- For an agent's own navigation, `recall(mode="paths")` returns the directories it has actually worked in — a cheap way to find the right folder before searching. See [Tools: recall](/agents/tools#recallmodepaths).
+
 ## Best Practices
 
 - **Keep files focused**: one topic per file (pricing, FAQ, policies, etc.)

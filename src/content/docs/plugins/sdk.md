@@ -49,7 +49,20 @@ def on_turn_complete(event, sdk):
 | `channel_id` | string | Channel ID (UUID) or channel type hint like `'telegram'` |
 | `text` | string | Message text to send |
 
-**Returns:** `{"success": bool, "session_id": str}` on success, or `{"success": False, "error": str}` on failure.
+**Returns:** `{"success": bool, "session_id": str, "outcome": str}` plus `"error"` when something went wrong.
+
+*Changed in v1.7.0* — `success` is `True` **only when the channel actually took the message**, and the result now carries the outcome:
+
+| `outcome` | `success` | Meaning |
+|-----------|-----------|---------|
+| `sent` | `true` | Delivered now |
+| `queued` | `true` | A channel that sends from its own queue took it |
+| `failed` | `false` | The channel refused it or was not running |
+| `unknown` | `false` | The send timed out after handover — it **may have arrived**, so do not send it again on your own |
+
+The message is saved in the session's history whatever the outcome. Before v1.7.0 a refused or stopped channel could still report success.
+
+See [Creating Channels: Delivery Outcomes](/development/creating-channels#delivery-outcomes) for the channel-side contract.
 
 ## `sdk.http_request(method, url, headers=None, json=None, data=None, timeout=30)`
 

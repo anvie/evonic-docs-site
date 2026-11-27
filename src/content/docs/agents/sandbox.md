@@ -7,9 +7,9 @@ sidebar:
 
 ## Overview
 
-Evonic executes the `runpy` and `bash` tools inside isolated environments for safety and security. Two sandbox engines are supported: **Docker** (container-based) and **Bubblewrap** (`bwrap`, namespace-based). Both provide filesystem isolation, resource limits, and network restrictions, ensuring agent code runs safely without affecting the host system.
+Evonic executes the `runpy` and `bash` tools inside isolated environments for safety and security. Three sandbox engines are supported: **Docker** (container-based), **Bubblewrap** (`bwrap`, namespace-based) and **Podman** (daemonless, usually rootless containers). All three provide filesystem isolation, resource limits, and network restrictions, ensuring agent code runs safely without affecting the host system.
 
-*Updated in v1.0.0 with Bubblewrap sandbox support. Originally introduced in v0.3.19 with Docker sandbox naming, cleanup CLI, and automatic stale container reaping.*
+*Updated in v1.7.0 with the Podman backend. Bubblewrap was added in v1.0.0. Originally introduced in v0.3.19 with Docker sandbox naming, cleanup CLI, and automatic stale container reaping.*
 
 ## How Sandbox Works
 
@@ -249,6 +249,59 @@ To switch an agent to a Bubblewrap workplace, update the agent's configuration:
 
 See the full [Bubblewrap Sandbox](/agents/sandboxes/bubblewrap) guide for detailed configuration and troubleshooting.
 
+## Podman Sandbox (v1.7.0)
+
+*Introduced in v1.7.0.*
+
+**Podman** runs the same OCI containers as Docker but without a daemon, and usually rootless. It is the right choice on hosts that cannot — or do not want to — run a Docker daemon: shared VPS, locked-down servers, rootless-only policies.
+
+### Enable it
+
+```ini
+SANDBOX_BACKEND=podman
+```
+
+That is the whole switch. `bash` and `runpy` now execute in a Podman container instead of a Docker one. Container names, labels, mounts, the idle reaper and `evonic clear-sandbox` all behave the same way, because the Podman backend shares the Docker backend's container pool.
+
+### Build the image
+
+Rootless Podman resolves locally built images under the `localhost/` prefix, so build the sandbox image like this:
+
+```bash
+podman build -t evonic-sandbox:latest docker/tools/
+```
+
+The backend then looks for `localhost/evonic-sandbox:latest`. If your image lives elsewhere, point at it explicitly:
+
+```ini
+SANDBOX_PODMAN_IMAGE=registry.example.com/evonic/sandbox:1.7.0
+```
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SANDBOX_BACKEND` | `docker` | Sandbox engine: `docker`, `podman` or `bwrap` |
+| `SANDBOX_PODMAN_IMAGE` | `localhost/evonic-sandbox:latest` | Image used when the backend is Podman |
+
+### What the backend does for you
+
+Rootless Podman has a few sharp edges. Evonic handles them by default:
+
+- **`--userns=keep-id`** with the image's uid/gid — without it the bind-mounted workspace looks owned by `root` inside the container and the sandbox user gets `Permission denied` on every write. Override with `SANDBOX_PODMAN_USERNS` (empty drops the flag) and the ids with `SANDBOX_PODMAN_USER` (default `1000`).
+- **`--security-opt label=disable`** — on SELinux-enforcing hosts (Fedora, RHEL) a bind mount keeps the host label and the container is denied write access. Override with `SANDBOX_PODMAN_SECURITY_OPT` (empty drops the flag; `label=type:container_file_t` re-enables labelling).
+- **`--restart=no`** — rootless Podman refuses `unless-stopped` in most setups. Persistent containers are still stopped gracefully on shutdown and **restarted by the startup sweep** on the next boot, so a workspace survives an Evonic restart.
+
+:::note[One runtime per process]
+Docker and Podman are exclusive. If a Docker pool is already active, starting the Podman backend is refused (and vice versa), because the pool, reaper and cleanup are process-global. Pick one backend per installation.
+:::
+
+### Checking the setup
+
+```bash
+./evonic doctor
+```
+
+`evonic doctor` checks the runtime the selected backend will actually use — `docker`, `podman` or `bwrap` — not a fixed guess, so a missing `podman` binary or a missing image is reported clearly before the first agent command fails.
+
 ## Configuration
 
 ### Env Variables
@@ -261,6 +314,8 @@ See the full [Bubblewrap Sandbox](/agents/sandboxes/bubblewrap) guide for detail
 | `SANDBOX_NETWORK` | `none` | Network mode (`none` or `bridge`) |
 | `SANDBOX_MAX_CONTAINERS` | `10` | Maximum concurrent containers |
 | `SANDBOX_IDLE_TIMEOUT` | `1800` | Seconds before idle containers are destroyed |
+| `SANDBOX_BACKEND` | `docker` | Sandbox engine: `docker`, `podman` or `bwrap` (v1.7.0) |
+| `SANDBOX_PODMAN_IMAGE` | `localhost/evonic-sandbox:latest` | Image used when `SANDBOX_BACKEND=podman` (v1.7.0) |
 
 ### Disabling the Sandbox
 

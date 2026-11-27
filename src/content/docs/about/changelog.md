@@ -5,6 +5,98 @@ description: Release history and updates for Evonic.
 
 # Changelog
 
+## v1.7.0 — 2026-11-17
+
+*A browser your agents can drive, a knowledge graph that actually scales, MCP servers over plain HTTP, and per-model reasoning effort — plus a Podman sandbox and self-registering Evonet nodes.*
+
+### Lightpanda Browser Skill
+
+- **A headless browser as nine lazy tools** — `lightpanda_fetch`, `lightpanda_read`, `lightpanda_act`, `lightpanda_extract`, `lightpanda_screenshot`, `lightpanda_run`, `lightpanda_mcp`, `lightpanda_status` and `lightpanda_stop`. Agents can read pages as Markdown, click and fill forms, pull fields with CSS selectors, screenshot, and replay deterministic scripts. Lightpanda is a fraction of Chromium's memory and runs without Docker, a browser image or an API key.
+- **The skill installs its own binary** — requirement checks accept skill-local `search_paths`, so `skills/lightpanda/bin/lightpanda` resolves without being on `PATH`. `evonic doctor --fix` repairs a missing binary, and `doctor` now reports skill checks next to plugin checks (`backend/skill_doctor.py`).
+- **Cookies from a `cookies.txt` dump** — one textarea in the Lightpanda skill settings takes a Netscape cookie export as-is and materialises it as a `0600` jar. Lightpanda filters the jar per host, so sites never share a session. `lightpanda_cookies` manages status, set (with merge), delete, clear and verify, and **never echoes a cookie value back**. The earlier per-site profile editor is gone.
+- **Safety defaults** — only `http`/`https` URLs are accepted, private networks are blocked by default (SSRF guard), robots.txt is honoured on request, and telemetry is disabled for every child process. See [Lightpanda Browser](/skills/lightpanda).
+
+### 3D Knowledge Graph
+
+- **WebGL instead of SVG** — the agent knowledge graph is drawn with three.js, so it stays responsive with tens of thousands of nodes. The force layout runs in a Web Worker and nodes and edges are single draw calls.
+- **Orbit, click, fly** — the graph orbits slowly by default. Clicking a node (or a search result) stops the orbit, flies the camera to it and opens a balloon with its title and description; clicking the balloon opens the editor.
+- **Level of detail** — lightly referenced nodes hide as you zoom out while heavily referenced ones are drawn larger, so a big vault stays readable.
+- See [Knowledge Base: the 3D graph](/agents/knowledge-base#the-3d-knowledge-graph).
+
+### MCP over Streamable HTTP
+
+- **Remote MCP servers without a subprocess** — an `MCP_SERVERS` entry can be `{"url": "...", "headers": {...}}` instead of `{"command": ...}`. Messages are POSTed with the configured headers, the `Mcp-Session-Id` from `initialize` is reused and re-established once when it expires, and replies may be JSON or an SSE stream with pings answered.
+- **Works behind Cloudflare** — a browser User-Agent is sent on HTTP transports, so a Cloudflare-fronted server no longer answers `1010`.
+- **New `mcp_list_servers` tool** — an agent can see which servers are configured and on which transport before listing tools. The stdio transport is unchanged.
+- See [MCP Client Integration](/system/mcp/integration).
+
+### Reasoning Effort
+
+- **Per model and per agent** — models store a `reasoning_effort` value set in the model modal and forward it on every call. An agent can override it without cloning the model — for example one DeepSeek agent at `max` while the rest keep `high`.
+- **Precedence is agent → model → absent** — `low`, `medium`, `high` and `max` are the accepted values, matched case-insensitively. An empty string or `null` clears the override, and cloning, export and import carry the setting.
+- See [Models: Reasoning Effort](/system/models#reasoning-effort) and [Creating Agents: Reasoning Effort](/agents/creating-agents#reasoning-effort).
+
+### Podman Sandbox Backend
+
+- **`SANDBOX_BACKEND=podman`** — runs agent `bash` and `runpy` in a rootless Podman container using the same image, mounts and labels as the Docker backend, with no Docker daemon required.
+- **Rootless details handled** — the image defaults to `localhost/evonic-sandbox:latest` (`SANDBOX_PODMAN_IMAGE` overrides it), `--userns=keep-id` plus `--security-opt label=disable` keep the bind-mounted workspace writable, and `--restart=no` replaces the restart policy rootless Podman rejects while the startup sweep restarts persistent containers.
+- **`evonic doctor` checks the runtime the backend selects** — container selection, cleanup and pool guards are runtime-neutral.
+- See [Sandbox: Podman](/agents/sandbox#podman-sandbox-v170).
+
+### Evonet Join-Token Registration
+
+- **Self-registration instead of pairing codes** — an admin enables **Evonet Join Token** in **System Settings**, and any Evonet presenting that token gets a workplace created automatically through `/api/connector/join`.
+- **Stable device identity** — re-joining from the same device reuses its workplace (the device id is stored in `~/.config/evonet/device_id`). Regenerating the token does not disconnect workplaces that already joined.
+- **New client commands** — `evonet join --server <URL> --token <TOKEN>` plus a one-line install script that downloads, verifies, joins and installs a service. Evonet is now 1.3.0.
+- See [Evonet: Auto-register with a Join Token](/evonet#auto-register-with-a-join-token).
+
+### Plugin and Skill Updates from a Zip
+
+- **Diff review before applying** — uploading a newer zip shows a per-file diff, a second confirmation dialog, and applies with **automatic rollback** if anything fails.
+- **Skill settings survive** — a skill update keeps its saved `config.json`.
+- **More forgiving zips** — validation ignores junk paths (`.pytest_cache`, `__pycache__`, `.DS_Store`, `*.bak-*`), plugin template directories are resolved dynamically, and plugin zips may ship compiled handler, routes and tool modules.
+- See [Plugins: Update a Plugin](/plugins/setup#update-a-plugin).
+
+### Patch and Diff Files
+
+- **`.patch` and `.diff` are first-class** — they are accepted as chat attachments and render in a highlighted diff viewer (per-file cards, old/new line gutters, word-level change highlighting) in the artifact modal and the **Agent Artifacts** tab.
+- **Tool output too** — str-replace and diff-type tool parameters render with the same viewer inside chat bubbles, falling back to plain highlighting when the text has no hunk headers.
+- See [Artifacts: Diff Files](/agents/artifacts#patch-and-diff-files).
+
+### Other New Tools
+
+- **`web_fetch`** — reads a public web page and returns its readable plain text with the page title. Private, loopback and internal addresses are refused. See [Tools: web_fetch](/agents/tools#web_fetch).
+- **`recall(mode="paths")`** — returns the directories an agent has actually worked in, so it looks a path up instead of searching the filesystem again. No LLM call is involved. See [Tools: recall](/agents/tools#recallmodepaths).
+- **Skill tools can return images** — a tool may add `"images": [{mime, data, label}]` to its result; each image becomes a session attachment, and a vision-capable model sees it within the same turn. Otherwise the agent gets a path for `describe_image`.
+
+### Improvements
+
+- **Login without a password is explained, not broken** — the login page now says **Password not configured** and shows the `evonic pass` → reload guide, disabling the form instead of failing every submit. On a fresh install it links to the setup wizard.
+- **Channel sends report what happened** — `deliver` and `deliver_as_bot` return `sent`, `queued`, `failed` or `unknown` (a timeout after handover — the message may have arrived, so do not re-send it). `PluginSDK.send_message` no longer reports success when the channel refused the message.
+- **Decision models can be tested** — a test button on the decision model card and in the model form; the provider test endpoint accepts an optional `base_url`, so a connection override can be tested before saving. A native SystemOne decision model no longer fails the test.
+- **Plugin export is leaner** — exported zips skip `.git` and `node_modules`.
+- **Slow answers are not cut off** — the LLM client defaults the HTTP read timeout to 900 seconds when a model sets none.
+- **Model pickers show only the model name** — the stale registry id no longer sits next to the name.
+- **Setup seeds a capable super agent** — the super agent created by the wizard or `/api/setup` starts with Vision, Audio and Attachments enabled, so it accepts images, voice notes and documents from the first login.
+- **Agent Panel reordering** — grip handles in edit mode, `Alt+↑`/`Alt+↓` on a focused button, order saved immediately and synced to open tabs.
+- Fixtures, tests and docs no longer carry real brand names, personal names or infrastructure identifiers, and the deprecated `auto_improver` plugin is removed.
+
+### Bug Fixes
+
+- **Autopilot runs no longer receive `ask_user`** — a question can no longer stall an unattended kanban run. Plugins can hide a tool per agent through the new `register_tool_suppressor` hook. Autopilot **OFF** is unchanged.
+- **Native image input honours the agent's Vision switch** — not only the model's **Vision Supported** flag. The "Use the `describe_image` tool" hint is no longer emitted for an image that is already attached.
+- **Intermediate responses appear in chat again** — a rebuild had dropped the handler and the live text never reached the chat.
+- **Disabled agents no longer appear in the `Ctrl+G` quick search.**
+- **Login hardening** — an IP's attempt entry is dropped when its window expires, the post-login redirect target rejects backslashes, and the setup page requires a login for test-connection once setup is complete.
+- **The plan-file fallback is limited to `plan/`** — an unrelated Markdown file in the workspace is no longer loaded as a plan.
+- **Sandbox reporting** — the image is checked before a container starts, a missing image is named instead of reported as an anonymous failure, and `pull access denied` is treated as a missing image rather than an authentication problem.
+- **The active fallback model is persisted** for agents on the global default, so a reset no longer leaves the badge and the actual model out of step.
+- **Disabled slash commands are enforced at execution time**, not only when the command list is rendered.
+- **Malformed `*_JSON` plugin configuration is rejected** instead of silently ignored.
+- **`set_owner_name` no longer overwrites a super agent's `SYSTEM.md`.**
+- **Large MCP tool listings are no longer truncated** mid-JSON.
+- **The connection-test toast no longer leaks the resolved endpoint** — the full probe output stays in the modal.
+
 ## v1.6.0 — 2026-10-31
 
 *A built-in Ask User Question tool, model types that split chat LLMs from decision models, a model-first DMSS enforce mode, a dense Kanban table view — and three removals that break existing scripts.*

@@ -112,6 +112,97 @@ A tool definition can declare `"channels": ["web", "telegram"]` to be listed **o
 }
 ```
 
+### `web_fetch`
+
+*Introduced in v1.7.0.*
+
+Read a public web page and return its **readable plain text** with the page title. This is the lightweight option: no browser, no JavaScript, no session. It is the right tool whenever a user hands you a URL or asks for current information from the web.
+
+```python
+web_fetch(url="https://evonic.dev/getting-started/overview/")
+web_fetch(url="https://example.com/article", max_chars=8000)
+```
+
+**Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | required | Absolute `http`/`https` URL to read |
+| `max_chars` | integer | `20000` | Maximum characters of extracted text to return, capped at `60000` |
+
+**Returns:** `status`, `url`, `final_url` (after redirects), `http_status`, `content_type`, `title`, `text`, `chars`, and `truncated`.
+
+Private, loopback and internal addresses are refused, so `web_fetch` cannot be used to probe your own network. The tool is defined by `tools/web_fetch.json`, so it behaves like any other built-in tool: assign it to an agent and it appears in the tool list.
+
+:::tip
+For pages that need JavaScript, a login, or clicking, use the [Lightpanda browser skill](/skills/lightpanda) instead. `web_fetch` reads static pages and gives up gracefully.
+:::
+
+### `recall(mode="paths")`
+
+*Introduced in v1.7.0.*
+
+`recall` has five modes: `fts` (default keyword search), `key` (exact stored key), `think` (synthesis), `graph` (follow relationships) and `links` (KB graph). The new `paths` mode answers a different question: **which directories has this agent actually worked in?**
+
+```python
+recall(mode="paths")
+recall(query="docs", mode="paths")
+```
+
+**Returns:**
+
+```json
+{
+  "frequent_dirs": [
+    {"path": "/workspace/project/src", "hits": 12, "last_used": 1763000000}
+  ]
+}
+```
+
+- Directories are recorded automatically from `read_file`, `write_file`, `str_replace` and `patch` (the file's folder), from `tree` and `stats` (the path), and from `cd` in `bash` scripts.
+- It is a database lookup with **no LLM call and no filesystem scan**, so it is far cheaper than searching for a path you already used.
+- Temporary and system directories (`/tmp`, `/_self`, `/proc`, `/dev`, `/sys`) are not recorded.
+- `query` filters the list by substring; up to 15 directories are returned, most-used first.
+
+**Example:** an agent that worked in `/workspace/project/src` yesterday can call `recall(mode="paths", query="project")` instead of guessing where the project lives.
+
+### `mcp_list_servers`
+
+*Introduced in v1.7.0 — part of the MCP Client plugin.*
+
+Lists the MCP servers configured and enabled on this platform with their transport (`stdio` or `http`). It only reads configuration: nothing is started and no server is contacted.
+
+```python
+mcp_list_servers()
+```
+
+Use it first, then `mcp_list_tools(server)` to see a server's tools and `mcp_call(server, tool, arguments)` to use one. See [MCP Client Integration](/system/mcp/integration).
+
+### Skill tools that return images
+
+*Introduced in v1.7.0.*
+
+A skill tool can return pictures, not just text. The tool adds an `images` key to its result:
+
+```python
+{
+    "result": "Screenshot captured",
+    "images": [
+        {"mime": "image/png", "data": "<base64>", "label": "login page"}
+    ]
+}
+```
+
+Evonic then:
+
+1. saves each image as a **session attachment**,
+2. replaces it in the tool result with a lightweight reference, and
+3. hands the image to a **vision-capable model with vision enabled** on its next call — within the same turn.
+
+If the current model cannot see images, the agent instead receives the stored file path and can pass it to `describe_image`.
+
+Limits: PNG, JPEG and WebP up to 4 MB each, at most four images per result. Anything else is skipped and reported in the result.
+
 ### `save_artifact`
 
 *Introduced in v0.5.0.*

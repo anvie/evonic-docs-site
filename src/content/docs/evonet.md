@@ -79,9 +79,59 @@ evonet run    # auto-reconnect (recommended)
 
 The Workplace status in the UI turns green. Agents assigned to this Workplace can now run commands on the device.
 
+## Auto-register with a Join Token
+
+*Introduced in v1.7.0 — Evonet 1.3.0.*
+
+Pairing codes are fine for one device you are setting up by hand. For a fleet — or a device you cannot reach a browser from — a **join token** lets the device enroll itself.
+
+### 1. Turn it on
+
+In **System Settings**, enable **Evonet Join Token**. Evonic generates a global token (`ejt_…`) you can copy or regenerate.
+
+While the toggle is off, `/api/connector/join` refuses every request, so the feature is fully closed by default.
+
+### 2. Join from the device
+
+```bash
+evonet join --server https://your-evonic-server.com --token ejt_xxx
+evonet run
+```
+
+| Flag | Description |
+|------|-------------|
+| `--server <URL>` | Evonic server URL (or `EVONET_SERVER`) |
+| `--token <TOKEN>` | Join token from System Settings (or `EVONET_JOIN_TOKEN`) |
+| `--name <NAME>` | Workplace name; defaults to the device hostname |
+| `--workdir <PATH>` | Working directory for this node |
+
+Environment variables are accepted so the token never appears in the process list. The join writes the connector token, workplace id and name into `~/.evonet/config.yaml`, so `evonet run` connects without further flags.
+
+### 3. One-line install
+
+Downloads the matching release binary, verifies its checksum, joins, and installs a systemd (Linux) or launchd (macOS) service:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anvie/evonic/main/evonet/scripts/install.sh \
+  | sh -s -- --server https://your-evonic-server.com --token ejt_xxx
+```
+
+Missing values are prompted for when a terminal is available. For automation, pass `--yes` and set `EVONET_SERVER` / `EVONET_JOIN_TOKEN`. Other options: `--name`, `--workdir`, `--version <tag>`, `--no-service`.
+
+### Re-joining and re-binding
+
+Every Evonet keeps a persistent **device id** in `~/.config/evonet/device_id`. Joining again from the same device **re-binds the existing workplace** instead of creating a duplicate — so a rebuilt machine or a re-run installer lands on the same Workplace with the same path.
+
+Regenerating the token does **not** disconnect workplaces that already joined; it only stops new devices using the old token.
+
+:::caution[Treat the token as a credential]
+Anyone holding the join token can create a workplace on your server. Keep it out of shell history and process lists (use the environment variables), rotate it when a device is retired, and switch the toggle off when you are not enrolling.
+:::
+
 ## Commands
 
 ```
+evonet join    --token <TOKEN> --server <URL>  Auto-register with a join token (v1.7.0)
 evonet pair    --code <CODE> --server <URL>   Pair with Evonic server
 evonet start                                  Connect (exits on disconnect)
 evonet run                                    Connect with auto-reconnect

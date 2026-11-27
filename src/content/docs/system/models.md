@@ -63,6 +63,64 @@ Nothing needs to be re-created by hand. Open **System › Models** after upgradi
 
 **Example:** keep `kimi-k2` as an **LLM** for agent chat, and add the built-in LiquidAI d1-3B model as a **Decision** model for command safety. Both can live in the same installation.
 
+## Reasoning Effort
+
+*Introduced in v1.7.0.*
+
+Some OpenAI-compatible providers — DeepSeek is the common one — accept a `reasoning_effort` hint that tells the model how hard to think before answering. Evonic can send it **per model** and **per agent**.
+
+### Setting it on a model
+
+1. Open **System › Models** and create or edit a model.
+2. Find **Reasoning Effort** and pick a value.
+3. Save.
+
+| Value | Effect |
+|-------|--------|
+| **Provider default** (empty) | The key is omitted from the request entirely, so the provider applies its own default |
+| `low` | Least thinking, fastest |
+| `medium` | Balanced |
+| `high` | More thinking |
+| `max` | Most thinking — slowest, highest token use |
+
+The value is stored lowercase and matched case-insensitively, so `HIGH`, `High` and `high` are the same thing. An invalid value is rejected rather than stored.
+
+### Overriding it per agent
+
+*Also new in v1.7.0: you do not need to clone the model row.*
+
+Open the agent's **General** tab and set **Reasoning Effort** next to its model. Leave it on **Inherit from model** to use the model's value.
+
+**Example:** you have one `deepseek-reasoner` model set to `high`. Most agents should use it unchanged, but one heavy research agent should think harder and one chatty agent should be cheap. Set the research agent to `max` and the chatty one to `low` — the model row stays untouched, so every other agent keeps `high`.
+
+### Precedence
+
+The value actually sent with a request is resolved in this order:
+
+1. **Agent override**, if set
+2. **Model value**, if set
+3. **Nothing** — the key is absent and the provider decides
+
+An empty string or `null` clears an override, which is why "Inherit from model" works. The setting travels with the agent through **clone**, **export** and **import**, so a shared agent behaves the same way on another installation.
+
+:::note
+`reasoning_effort` is only forwarded to OpenAI-compatible providers. Anthropic-format and Claude CLI models ignore it.
+:::
+
+## Testing a Connection
+
+*The decision-model test is new in v1.7.0.*
+
+Every model card has an **endpoint ping** that sends a short prompt and reports whether the model answers, with latency. Decision models are different — they cannot be pinged with a chat prompt — so their card and the model form gained their own **test button**.
+
+A decision-model test:
+
+- Uses the model's provider endpoint and credentials.
+- Accepts an optional `base_url` override, so a connection override can be tested **before** you save it.
+- Works for a native SystemOne decision model, which previously failed the test outright.
+
+The result is a short message with rounded latency. The full probe output stays inside the connection-test modal — it is not printed in a toast, because the summary names the resolved endpoint.
+
 ## Model Management
 
 *Redesigned in v1.5.6.*

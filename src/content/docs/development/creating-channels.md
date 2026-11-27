@@ -162,6 +162,52 @@ Channel config is stored as JSON in the database. Each channel type defines its 
 
 If a channel fails to start (missing token, library not installed), the `ChannelManager` catches the exception and logs it. Other channels continue to operate normally.
 
+## Delivery Outcomes
+
+*Introduced in v1.7.0.*
+
+A channel used to report only "I called `send_message`". Now it reports **what became of the message**, which matters when a plugin or a bot has to decide whether to retry.
+
+`BaseChannel.deliver()` is the wrapper the runtime and the plugin SDK call. It returns:
+
+```python
+{
+    "status": "sent",   # sent | queued | failed | unknown
+    "error": None,      # a human-readable reason when status is failed
+}
+```
+
+| Status | Meaning | What to do |
+|--------|---------|------------|
+| `sent` | The platform accepted the message now | Nothing |
+| `queued` | The channel hands messages over from its own queue; whether it then arrived is not reported here | Nothing — it is not a failure |
+| `failed` | The send did not happen (channel not running, a platform error, or a failure the channel recorded) | Safe to retry |
+| `unknown` | The send **timed out after it was handed over** — the message may have arrived | **Do not re-send unasked** |
+
+Two hooks make this work:
+
+- **`sends_later()`** — return `True` if your `send_message` only puts text in a queue your channel drains later, so `deliver` reports `queued` instead of `sent`.
+- **`_store_send_failure(external_user_id, error, unknown=False)`** — record a failure your own background sender discovered later (for example a webhook that returned an error after `send_message` returned). Pass `unknown=True` when you cannot tell whether the message landed.
+
+`deliver` clears any earlier recorded failure before it sends, so the answer is always about *this* attempt.
+
+**Example:**
+
+```python
+def send_message(self, external_user_id, text):
+    try:
+        resp = requests.post(self.webhook, json={"to": external_user_id, "text": text}, timeout=10)
+        if resp.status_code >= 400:
+            self._store_send_failure(external_user_id, f"HTTP {resp.status_code}")
+    except requests.Timeout:
+        # Handed over, but we never saw the answer.
+        self._store_send_failure(external_user_id, "timeout", unknown=True)
+    except Exception as e:
+        self._store_send_failure(external_user_id, str(e))
+```
+
+If you leave all of this alone, a channel that raises no error reports `sent` (or `queued` when `sends_later()` is `True`), and a channel that is stopped reports `failed`.
+
 ## Reference: Telegram Implementation
 
 See `backend/channels/telegram.py` for the complete reference implementation using `python-telegram-bot`:

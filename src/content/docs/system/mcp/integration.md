@@ -23,26 +23,79 @@ Evonic acts as an **MCP Client**. When you connect an agent to an MCP server, th
 
 ## Configuring MCP Servers
 
-You can add MCP servers via the **Agent Detail > Tools** tab or through the configuration file:
+MCP servers live in the **MCP Client** plugin. Enable the plugin, then edit its `MCP_SERVERS` setting — a JSON object that maps a server **name** to its configuration. You can also reach it from **Agent Detail → Tools**, but the plugin settings page is the canonical place.
+
+### Local server (stdio)
 
 ```json
 {
-  "mcp_servers": [
-    {
-      "name": "github-manager",
-      "endpoint": "https://mcp-github.example.com",
-      "env": {
-        "GITHUB_TOKEN": "ghp_xxxxxxxxxxxx"
-      }
-    },
-    {
-      "name": "local-filesystem",
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/dir"]
-    }
-  ]
+  "claude-code": {
+    "command": "claude",
+    "args": ["mcp", "serve"],
+    "env": {},
+    "cwd": "/path/to/project",
+    "enabled": true
+  }
 }
 ```
+
+| Key | Required | Meaning |
+|-----|----------|---------|
+| `command` | yes | Executable to spawn |
+| `args` | no | Extra arguments |
+| `env` | no | Environment overrides |
+| `cwd` | no | Working directory for the server |
+| `enabled` | no | `false` disables the entry without deleting it |
+
+For the `claude-code` preset, **set `cwd`** — it is the directory Claude Code operates in.
+
+### Remote server (Streamable HTTP)
+
+*Introduced in v1.7.0.*
+
+A remote server takes a `url` instead of a `command`, plus any `headers` it needs:
+
+```json
+{
+  "demo-deck": {
+    "url": "https://deck.example/mcp",
+    "headers": {"Authorization": "Bearer nwd_..."},
+    "enabled": true
+  },
+  "claude-code": {
+    "command": "claude",
+    "args": ["mcp", "serve"],
+    "cwd": "/srv/project"
+  }
+}
+```
+
+Local and remote servers can be mixed in one object. Nothing else changes: the same three tools work against both transports.
+
+### How the HTTP transport behaves
+
+- Messages are **POSTed** with your configured headers.
+- The `Mcp-Session-Id` returned by `initialize` is **reused** for later calls, and re-established **once** if the server forgets it (a `404`).
+- Replies may be plain **JSON** or an **SSE stream**; pings are answered so the stream stays alive.
+- A browser `User-Agent` is sent, so a Cloudflare-fronted server no longer rejects the request with `1010`.
+- One session per server, opened on first use and re-opened if it is lost.
+- Text content only — an image in a tool result shows up as `[image content omitted]`.
+
+:::note[Tool listings are compact by default]
+A server with 30+ tools returns tens of thousands of characters if every raw schema is included, and the runtime would truncate the tail — leaving the agent guessing tool names. `mcp_list_tools` therefore lists each tool as a name, a short description and a signature such as `deck_id:string!, title:string?` (`!` required, `?` optional, `mode[a|b]` allowed values). Pass `filter="illustration"` to get full schemas for matching tools, `include_schema=true` for a small toolset, or `names_only=true` when you only need names.
+:::
+
+## Discovery and tools
+
+Evonic exposes three agent tools once the plugin is enabled:
+
+| Tool | What it does |
+|------|--------------|
+| `mcp_list_servers` | Lists configured, enabled servers and their transport. Reads config only — nothing starts. |
+| `mcp_list_tools(server?, …)` | Lists a server's tools, compactly by default. |
+| `mcp_call(server, tool, arguments, timeout_sec?)` | Invokes a tool and returns its text output. |
+
+Assign them in the agent's tool settings. Server subprocesses spawn lazily on first use, are shared across agents, stay alive between calls, restart if they die, and are terminated when Evonic exits.
 
 ## Benefits of MCP Integration
 

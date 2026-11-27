@@ -138,6 +138,18 @@ Set a password to secure your web dashboard. This is used for logging in at `/lo
 
 Click **Create Platform** to finish the setup.
 
+:::note[Seeing "Password not configured"?]
+*Updated in v1.7.0.*
+
+If you open `/login` before a password exists, Evonic now says **Password not configured** and disables the form instead of letting every sign-in attempt fail. Fix it in one minute:
+
+1. Run `./evonic pass` (or `evonic pass` if it is on your `PATH`).
+2. Choose a password of at least 6 characters.
+3. Reload the page and sign in.
+
+On a fresh install the page also links straight to this setup wizard.
+:::
+
 ---
 
 ## What Happens After Setup
@@ -147,11 +159,12 @@ Once you click **Create Platform**, Evonic:
 1. Creates the LLM model entry in the database and sets it as default
 2. Builds the system prompt with your chosen tone and language
 3. Creates the Super Agent with default tools (`bash`, `runpy`, `patch`, `write_file`, `read_file`)
-4. Writes the system prompt to `agents/{agent_id}/SYSTEM.md`
-5. Copies the default knowledge base file
-6. Enables all installed plugins and skills
-7. Saves your admin password to `.env`
-8. Redirects you to the agent detail page at `/agents/{agent_id}`
+4. Turns on **Vision**, **Audio** and **Attachments** for that Super Agent, so it can accept images, voice notes and documents from the first login (v1.7.0)
+5. Writes the system prompt to `agents/{agent_id}/SYSTEM.md`
+6. Copies the default knowledge base file
+7. Enables all installed plugins and skills
+8. Saves your admin password to `.env`
+9. Redirects you to the agent detail page at `/agents/{agent_id}`
 
 ---
 

@@ -114,6 +114,32 @@ See [Tools: fetch_artifact](/agents/tools) for the full tool reference.
 
 ---
 
+## Patch and Diff Files
+
+*Introduced in v1.7.0.*
+
+`.patch` and `.diff` files are **first-class** in Evonic — they are not just text files with an unusual extension.
+
+### As chat attachments
+
+You can drop a `.patch` or `.diff` into the chat composer like any other file. It is accepted, stored as an attachment, and the agent can read it with `read_attachment`. This is how you hand an agent a change to review or apply.
+
+### In the artifact viewer
+
+Open a `.patch` or `.diff` artifact — from the artifact modal or the **Agent Artifacts** tab — and it renders in a **diff viewer**:
+
+- one card per changed file,
+- old/new line gutters,
+- word-level highlighting of what changed inside a line.
+
+### In tool output
+
+Tool parameters that carry a diff — the `patch` of a patch call, the `old_str`/`new_str` of `str_replace` — render with the same viewer inside the chat bubble. When the text has no hunk headers (a plain before/after snippet), it falls back to ordinary syntax highlighting instead of showing an empty diff.
+
+:::note
+Rendering is read-only. To *apply* a patch, use the [`patch`](/agents/tools) tool; the viewer is for reading what changed.
+:::
+
 ## Key Characteristics
 
 ### Survive Session Deletion
