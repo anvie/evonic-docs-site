@@ -430,20 +430,37 @@ Spawns a sub-agent directly from chat for parallel work. Sub-agents execute with
 
 **Usage:**
 ```
-/sub <name> --description "<purpose>"
+/sub <task description>
 ```
 
+Everything after `/sub` is the task text sent to the sub-agent. The sub-agent ID is assigned automatically (`<parent-id>_sub_<n>`).
+
 **Behavior:**
-- Creates a lightweight sub-agent with a descriptive name
+- Creates a lightweight sub-agent named `<parent-id>_sub_<n>`
 - The sub-agent inherits the parent's model, tools, and skills
 - Sub-agents skip the planning phase and execute directly
 - Replies are automatically forwarded back to your session
-- Naming-pattern enforcement prevents invalid sub-agent IDs
+- Requires the `subagent` skill (super agents have it implicitly)
 
 **Example:**
 ```
-/sub researcher --description "Research topic X and summarize findings"
-> Sub-agent 'researcher' spawned. It will report back when done.
+/sub Research topic X and summarize findings
+> Sub-agent spawned: **assistant_sub_1** — task sent.
+```
+
+#### Sending attachments with `/sub`
+
+You can attach files to the message that carries `/sub`: a web chat upload, a Telegram photo or document with `/sub ...` as its caption, or a Discord or WhatsApp attachment with `/sub ...` as its text. The command is still detected, and the sub-agent receives the attachments together with the task:
+
+- Each attachment is copied into the sub-agent's own session with a new attachment ID. The sub-agent sees it natively (vision models) or reads it with `read_attachment` / `describe_image`. Your original attachment is not changed.
+- Images and documents (PDF, Word, text, ...) are both forwarded. At most 4 images are forwarded per task (the native image limit); the reply says how many were left out.
+- The reply reports the count, e.g. `Sub-agent spawned: **assistant_sub_1** — task sent. (1 attachment forwarded)`.
+- `/sub` with an attachment but no task text does not spawn a sub-agent; it replies with the usage and asks for a task description.
+- The copies are deleted when the sub-agent is destroyed.
+
+```
+[photo of a receipt]  /sub extract the line items as a table
+> Sub-agent spawned: **assistant_sub_2** — task sent. (1 attachment forwarded)
 ```
 
 See [Sub-Agents](/agents/sub-agents) for the full system documentation.
@@ -484,13 +501,13 @@ Slash commands now support **parameter metadata** that enables live frontend hin
 **How it works:**
 - Each command exposes `parameters`, `accepts_args`, and `to_dict` metadata
 - The frontend reads this metadata and renders inline hints and autocomplete suggestions
-- Supported commands include `/clear`, `/model`, `/sub`, `/investigate`, and more
+- Supported commands include `/clear`, `/model`, `/investigate`, `/cd`, and more
 
-**Example — typing `/sub` shows inline hints:**
+**Example — typing `/investigate` shows inline hints:**
 ```
-/sub <name> --description "<purpose>"
+/investigate <agent_id> <context>
 ```
-The `<name>` and `--description` placeholders appear as grey hints in the input field, and autocomplete fills them as you tab through.
+The `<agent_id>` and `<context>` placeholders appear as grey hints in the input field, and autocomplete fills them as you tab through. Commands that take free text, such as `/sub <task description>`, declare no parameters and show no placeholders.
 
 ---
 

@@ -208,14 +208,18 @@ destroy_sub_agent(agent_id: "api_collector")
 You can now spawn sub-agents directly from chat using the `/sub` slash command, without needing to use `spawn_sub_agent` programmatically:
 
 ```
-/sub <name> --description "<purpose>"
+/sub <task description>
 ```
+
+Everything after `/sub` is the task text. The sub-agent ID is assigned automatically (`<parent-id>_sub_<n>`).
 
 **Example:**
 ```
-/sub researcher --description "Research topic X and summarize findings"
-> Sub-agent 'researcher' spawned. It will report back when done.
+/sub Research topic X and summarize findings
+> Sub-agent spawned: **assistant_sub_1** — task sent.
 ```
+
+**Attachments:** a direct `/sub` spawn carries the user's attachments. Send an image or document together with `/sub <task>` (web upload, or a Telegram, Discord or WhatsApp attachment with `/sub ...` as its caption or text). Each attachment is copied into the sub-agent's own session with a new attachment ID, so the sub-agent can see it natively or read it with `read_attachment` / `describe_image`, while the parent's attachment and the attachment access rules are unchanged. Up to 4 images are forwarded per task, documents are forwarded too, and the copies are deleted when the sub-agent is destroyed. See [`/sub`](/agents/slash-commands#sub) for details.
 
 ### Direct Execution
 
