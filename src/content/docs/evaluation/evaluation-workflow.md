@@ -166,3 +166,5 @@ During evaluation, the engine pushes log messages to a queue. The frontend polls
 - Token usage and timing
 - A color-coded progress matrix
 
+*Changed in v1.9.0:* after **Run code**, the LLM Evaluation Dashboard names the model it ran by its **display name** rather than its upstream model id — so the dashboard matches what you picked in the model list.
+

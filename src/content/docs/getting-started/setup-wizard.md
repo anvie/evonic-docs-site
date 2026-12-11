@@ -185,7 +185,7 @@ Once you click **Create Platform**, Evonic:
 3. Creates the Super Agent with default tools (`bash`, `runpy`, `patch`, `write_file`, `read_file`)
 4. Turns on **Vision**, **Audio** and **Attachments** for that Super Agent, so it can accept images, voice notes and documents from the first login (v1.7.0)
 5. Writes the system prompt to `agents/{agent_id}/SYSTEM.md`
-6. Copies the default knowledge base file
+6. Copies the default knowledge base files: the Evonic platform reference (`evonic.md`), the scheduler and reminder guide (`reminder-and-schedule-creation-rules.md`), the Evonet connector reference (`evonet.md`), and the kanban task creation procedure (`kanban-task-creation-procedure.md`)
 7. Enables all installed plugins and skills
 8. Saves the password hash to `.env` — if you left the password empty, the generated password is printed and written to `data/initial_admin_password`
 9. Redirects you to the agent detail page at `/agents/{agent_id}`

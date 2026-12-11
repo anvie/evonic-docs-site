@@ -226,6 +226,57 @@ Or via the web UI: click **Delete** on the skill card and confirm.
 
 Disabled skills' tools are hidden from the registry and cannot be assigned to agents.
 
+## Learned Skills
+
+*Usage tracking and expiry added in v1.9.0.*
+
+Besides installed skills, an agent can grow its own **learned skills** — small reusable procedures it writes for itself after a turn that went well. They live in the agent's skills directory and behave like any other lazy skill: the agent calls `use_skill` to load one.
+
+Because nothing is ever deleted by a person, learned skills need a lifecycle. Evonic gives them two things: a usage record and an expiry.
+
+### Where usage lives
+
+Every learned skill records two values:
+
+| Field | Meaning |
+|---|---|
+| `usage_count` | How many times it has been used |
+| `last_used_at` | When it was last used (epoch seconds) |
+
+Both live in **one file at the root of the agent's skills directory**, named `.usage.json` — deliberately *not* inside the skill folder. Writing inside the folder would change its file time, which in turn changes the skill's prompt cache key and the learner's change detection, and it would leak usage data into exported zips.
+
+What counts as a use:
+
+- loading the skill with `use_skill`
+- running one of the skill's tools
+
+The record is written atomically, so a reader never sees half a file. If the write fails, the tool call still succeeds — usage tracking never breaks the agent.
+
+### When a skill expires
+
+A learned skill expires when **both** are older than 183 days (about six months):
+
+- its last recorded use, and
+- the skill folder's own modification time.
+
+That second condition matters: **editing a skill counts as using it.** A skill you keep improving will not be purged just because the agent has not loaded it recently.
+
+### When it is actually deleted
+
+Deletion happens **only when a new learned skill is created**. At that moment Evonic removes the expiry-old ones and always keeps the skill it just created. There is no scheduler and no cron job:
+
+- a quiet installation never loses a skill out of nowhere;
+- an active one cleans up as part of doing something it was already doing.
+
+Two safety details:
+
+- **Skills created before tracking existed** fall back to their file time, so they are not purged the first time the new code runs.
+- **Deleting a skill drops its usage record**, so a removed skill cannot come back as a stale entry.
+
+:::note[Why "about six months"?]
+The exact threshold is `183 * 24 * 60 * 60` seconds (`EXPIRY_SECONDS` in `backend/learned_skills.py`), not a calendar six months. That is 183 days.
+:::
+
 ## Configurable Skills
 
 Some skills support additional configuration through **skill settings**. These settings allow you to customize a skill's behavior without modifying its code.

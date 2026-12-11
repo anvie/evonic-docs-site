@@ -107,6 +107,10 @@ It's a safe, inference-only space where you feed sample payloads to a profile an
 
 Once you're happy, the profile is ready to ship.
 
+*Changed in v1.9.0:* the playground now resolves the **global default decision models** when a profile has no model of its own — before this it tested such a profile without the fallback chain, so a pass in the playground did not prove a pass in production.
+
+Five built-in profiles also gained a **"Use sample"** button that fills a realistic payload for you: `cmp.path_route`, `safety.ssh_guard`, `agent.task_relevance`, `agent.goal_completion` and `safety.command`. It is the quickest way to see what each profile expects.
+
 ## Integrating Decisions into Skills and Plugins
 
 Because decision models are native to Evonic, integrating them into your own skills and plugins is straightforward. You don't need to manage endpoints, credentials, or protocol adapters — Evonic handles all of that behind the scenes through a stable routing contract (`decision-models/v1`).
@@ -140,6 +144,18 @@ else:
 ```
 
 The exact SDK method name and shape depend on your skill/plugin framework, but the principle is the same: **ask by profile, get a structured decision back.**
+
+## OpenCode Decision Models
+
+*Introduced in v1.9.0.*
+
+If you use **OpenCode** as a provider, nothing extra is required. OpenCode catalog entries are marked with the SystemOne protocol, and adding one creates a ready-to-use decision model:
+
+- the adapter appends `/systemone` to the base URL,
+- it sends `x-opencode-session` and a browser User-Agent,
+- it uses the TypeSafe question shape.
+
+The OpenAI structured decision adapter sends the same headers for OpenCode, so both routes work. Other providers are unchanged.
 
 ## Related
 

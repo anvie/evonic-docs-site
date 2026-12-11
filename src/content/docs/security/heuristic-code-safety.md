@@ -315,6 +315,25 @@ Input command
  (safe / warning / requires_approval / dangerous)
 ```
 
+### HMADS and the other voters
+
+*Changed in v1.9.0.*
+
+HMADS is no longer the only thing looking at a command. In enforce mode it votes alongside the [DMSS](/security/dmss) decision model and the `safety.ssh_guard` profile, all three running in parallel:
+
+- **HMADS always runs** and its verdict is recorded next to the model's, even when the model wins.
+- **A hesitant model no longer gets the last word.** An answer below the confidence bar counts as a vote, and the stricter of it and HMADS wins — so a command HMADS flags stops for approval.
+- **The SSH guard can add a floor.** If it says the command reads or overwrites something in `~/.ssh`, the verdict is raised to approval at any confidence.
+- **It can also remove a false positive.** When the guard is confident that nothing in `~/.ssh` was touched, HMADS's SSH pattern matches are dropped from the vote — so `echo ~/.ssh/id_rsa` is a path mention, not a read.
+
+See [DMSS: How the votes combine](/security/dmss#how-the-votes-combine) for the full table.
+
+### Testing a command without running it
+
+*Introduced in v1.9.0.*
+
+The Safety page's **HMADS** tab has a **Test a command** box: paste a command or script, pick `bash` or `python`, and see what HMADS would decide — level, score, matched patterns and reasons — without executing anything. It is the fastest way to check a command you are about to allow, or to confirm that a pattern rule fires.
+
 ### CustomRuleChecker
 
 *Introduced in v0.2.0.*

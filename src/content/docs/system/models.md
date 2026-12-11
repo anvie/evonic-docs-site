@@ -40,8 +40,32 @@ A chain is one main model plus up to **five** fallback models, tried in order wh
 The runtime walks a chain top to bottom. A model that has since been disabled, deleted, or (for vision) does not support images is skipped rather than cutting the chain short, so one stale slot does not take the rest with it.
 
 :::note[Chains are the default, not a rule]
-An agent with its own **Model** and **Model Fallback** set keeps using them. The global chain applies when the agent has no model of its own — and for background callers that were never wired to an agent, like the Kanban enhancer.
+An agent with its own chain keeps using it. The global chain applies when the agent has no model of its own — and for background callers that were never wired to an agent, like the Kanban enhancer.
 :::
+
+### Per-agent chains
+
+*Changed in v1.9.0.*
+
+An agent used to have a model plus **one** fallback. Agent settings → **Model & Environment** now shows the same main-plus-fallbacks card as System settings: one main model and up to **five** ordered fallbacks.
+
+- **The order is the point.** The runtime walks the chain top to bottom and stops at the first model that answers. A model that has since been deleted or disabled is skipped, not fatal.
+- **When every model fails**, the turn fails with the provider error from the last attempt. There is no silent switch to the global default once an agent has its own main model.
+- **An empty main model means “follow the default”.** The agent then uses the global default model and its global chain, so one edit at System level moves every such agent.
+- **An explorer with `inherit_parent_model` copies the whole chain**, not just the first entry, so a sub-agent behaves like its parent even when the parent's chain changes later.
+- **Export and import carry the chain**, and deleting a model warns you about references held deeper in a chain — not only the first slot.
+
+**Where it lives:** the chain is stored as JSON in `agents.fallback_model_ids`, and the first entry is mirrored into `fallback_model_id` so older readers keep working. Through the API, `GET`/`POST /api/agents/<id>/model` read and write `fallback_model_ids`; the legacy `fallback_model_id` still works and becomes a one-model chain.
+
+**Example:** an agent whose local model is the primary, with two online fallbacks:
+
+| Slot | Model |
+|---|---|
+| Main | `local-qwen3-32b` |
+| Fallback 1 | `deepseek-chat` |
+| Fallback 2 | `gpt-4o-mini` |
+
+If the local GPU host is rebooting, that agent keeps answering on `deepseek-chat` while every *other* agent is unaffected — because this chain belongs to the agent, not to the installation.
 
 ### Editing a chain
 
@@ -302,6 +326,7 @@ The LLM client now supports translating between **OpenAI** and **Anthropic API f
 | **OpenAI** | Standard chat completions format (default for most providers) |
 | **Anthropic** | Anthropic's native Messages API format |
 | **Claude CLI** | Drives the official `claude` CLI in print mode — use a Claude subscription (Pro/Max) without an API key (v1.5.0) |
+| **Antigravity (agy CLI)** | Drives the official `agy` CLI in print mode — use a signed-in Google Antigravity account without an API key (v1.9.0) |
 
 ### How It Works
 
@@ -349,6 +374,23 @@ The **Claude CLI** API format lets you use an existing Claude subscription (Pro/
 2. Create a new model (or edit an existing one)
 3. Set **API Format** to **Claude CLI**
 4. Pick a Claude model and save — no base URL or API key needed
+
+## Google Antigravity (`agy` CLI) Provider
+
+*Introduced in v1.9.0.*
+
+The **Antigravity (agy CLI)** API format works the same way as Claude CLI, but for Google Antigravity: Evonic runs the official `agy` command in print mode and uses the Google account that `agy` is signed in with.
+
+**What to know:**
+
+- **No API key, and no stored login** — Evonic never reads or copies the Google credentials. Sign in once by running `agy` in a terminal on the Evonic host.
+- **Plain LLM mode** — the CLI's shell and file tools are denied for these calls, so Evonic's tools, workplaces and safety checks stay in charge. Tool use is emulated through `--json-schema`.
+- **Not connected? You are told.** A provider without a signed-in `agy` returns *Not logged in. Run `agy` in a terminal and sign in*, and one without the binary at all returns *Antigravity CLI not found*.
+- **Model choices** — the model form lists what `agy models` reports, with the effort suffix folded away.
+- **Pictures** — up to four attachments per turn are shown through `agy`'s file viewer, confined to the picture folder. There is no native vision outside that folder.
+- **Images too** — the same CLI can generate images through the `image-generator` skill, with no API key and off by default.
+
+For the full walkthrough — sign-in, limits, tool emulation and image generation — see [Google Antigravity](/proprietary-models/google-antigravity).
 
 ## Duplicating a Model
 

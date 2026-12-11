@@ -198,6 +198,10 @@ Media sent to a WhatsApp bot reaches the agent instead of disappearing:
 
 Saved images, voice notes and documents land in the session's attachments, so the usual tools — `describe_image`, `transcribe_audio`, `read_attachment` — can work on the original bytes.
 
+:::note[Fixed in v1.9.0]
+A saved WhatsApp image or voice note now carries its `original_filename`, which the attachment marker needs. A missing name used to raise an error mid-handler and drop the inbound message before it was stored. The WhatsApp client also reconnects using the **current client revision**, so a reconnect after an update does not fail on an out-of-date handshake.
+:::
+
 :::note
 A success message is not a promise about content. If WhatsApp reports a download failure, the agent gets the placeholder text and can ask you to resend; it will not pretend it saw the file.
 :::

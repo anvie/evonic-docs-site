@@ -25,14 +25,58 @@ The Bash tool executes shell commands in an isolated container. It allows agents
 
 ### Long waits
 
-*Changed in v1.8.0.*
+*Changed in v1.8.0. The polling guard replaced the sleep-only rule in v1.9.0.*
 
-`bash` is for work that finishes. Two guards keep a turn from parking on a command that never returns:
+`bash` is for work that finishes. A turn parked on a command that never returns helps nobody, so two guards catch it.
 
-- **`sleep` longer than ten seconds is rejected.** The heuristic safety rule flags it as a long sleep, and the result points at the `monitor` tool instead. A short sleep — nine seconds or less — is still fine for pacing a check.
 - **A long-running command is not run directly.** The long-running guard answers with the exact wrapper script to run instead: the command goes into tmux, screen or `nohup`, gets a log file, and returns a `job_id`.
+- **Anything that waits inline is rejected.** The polling guard rejects a script whose *worst case* inline wait is above **10 seconds**.
 
-When `monitor` is not assigned to the agent, the hints say so and suggest short waits between checks instead of one long block.
+#### Polling guard
+
+This is a performance control, not a security rule: it fires for **every** agent, including super agents and agents with the Safety Checker off. You can turn it off with the `polling_guard_enabled` toggle in **System › Settings**, or force-disable it with the `POLL_GUARD_DISABLED=1` environment variable.
+
+These are all rejected:
+
+| Pattern | Why |
+|---|---|
+| `sleep 30`, `sleep 2m`, `sleep 1h`, `sleep infinity` | A single wait longer than 10 seconds |
+| `for i in $(seq 1 25); do check; sleep 9; done` | Loop waits are multiplied: 25 × 9 = **225 s** |
+| Nested loops containing `sleep` | Nested loops multiply |
+| `while ...; do ...; sleep 2; done` | An unknown iteration count counts as unbounded |
+| `sleep 5; check; sleep 6` | Separate sleeps that add up past 10 seconds |
+| `sleep $DELAY` | An unevaluable duration (this closes an easy bypass) |
+
+Still allowed: **a single short wait** (`sleep 9` or less) followed by **one** capture call, which is the official fallback when `monitor` is not assigned to the agent.
+
+The rejection is explicit about what to do instead:
+
+```text
+REJECTED: Polling wait detected — <reason>. Do NOT retry it, it will be rejected again.
+
+Do not block the turn to wait for an operation. Use the `monitor` tool instead — it
+checks in the background and notifies you exactly once when the condition is met:
+- Background job from a previous bash call: monitor(action="attach", target={"job_id": "<job_id>"}, when={"on_exit": true})
+- Log file completion: monitor(action="attach", target={"log_file": "/path/to/file.log"}, when={"log_match": "DONE"})
+- Health/condition check: monitor(action="attach", when={"shell": "<command that exits 0 when ready>"})
+```
+
+#### The poll budget
+
+The per-script check is stateless, so a script could still chain legal single peeks into a loop. A session may therefore make at most **three "wait and check" calls in any 120-second window**. The fourth is rejected:
+
+```text
+REJECTED: Polling loop detected — 3 poll-type bash calls in the last 120s. Do NOT retry
+this call; it will be rejected again.
+```
+
+A call counts as poll-mode only when the *whole* script merely waits and reads state — a `sleep` plus `tmux capture-pane`, a `sleep` plus `cat`/`tail`/`head`/`grep` of a marker or log, a bare `capture-pane`, or a bare read of a marker or log. Every command must be on a small read-only allowlist, and shell writes, command substitution and backticks disqualify it outright. So **build, test, git, package-manager and file-editing commands are never classified as polling**, even when they contain a `sleep`. Any non-poll bash call from the same session clears its count.
+
+:::tip[The recommended pattern]
+Start the job in `bash`, then attach `monitor` and answer the user. You do not need to sit in a loop — the monitor notifies you exactly once.
+:::
+
+When `monitor` is not assigned to the agent, both hints say so and suggest a single short wait plus one capture call instead of a block.
 
 ### Safety
 
@@ -94,6 +138,8 @@ monitor(
 
 Monitors are one-shot: they notify once, then remove themselves. They are persisted as scheduler jobs, capped at 10 per session, and default to a 6-hour expiry.
 
+*Changed in v1.9.0:* a monitor notification is rendered as a **system message**, not as a user bubble, and a monitor-triggered turn **skips the skill reviewer** — no LLM call, no skill write, no note and no cooldown is consumed. A background wake-up also asks the agent to continue unfinished work with its tools, instead of writing a proactive report.
+
 **Since v1.8.0 the job registry is also persisted.** A detached job keeps running through a server restart, its `job_id` still resolves, and an attached monitor keeps watching the live process on both the local and SSH backends. See [/detach and monitors](/agents/slash-commands#job-visibility--monitors).
 
 :::tip[`monitor` travels with `bash`]
@@ -101,6 +147,39 @@ Monitors are one-shot: they notify once, then remove themselves. They are persis
 :::
 
 ## Additional Built-in Tools
+
+### `abandon_goal`
+
+*Introduced in v1.9.0.*
+
+Lets an agent stop working a [`/goal`](/agents/slash-commands#goal) it has proven impossible — instead of looping until it runs out of nudges.
+
+**Parameters:**
+
+| Parameter | Required | Description |
+|---|---|---|
+| `reason` | Yes | Why the goal cannot be achieved |
+| `attempts` | Yes | What was tried, and how each attempt failed |
+
+```json
+{
+  "reason": "The file does not exist and no other copy can be found.",
+  "attempts": "read_file and find both reported no such file anywhere on the workplace."
+}
+```
+
+**The claim is verified, not trusted.** Evonic asks the `agent.goal_abandonment` decision profile whether the evidence justifies giving up; when no decision model is available it falls back to the goal evaluator LLM. Two outcomes:
+
+| Verdict | What happens |
+|---|---|
+| **Accepted** | The goal is cleared, the nudging stops, and the agent is told to explain what was tried and what would make the goal possible. |
+| **Rejected** | The goal **stays**. The agent is told why the claim was not enough and must keep working. |
+
+That check is the point: a model cannot silently drop an inconvenient goal. Repeating false claims is bounded by the same nudge budget that limits the goal itself, so an agent cannot abandon-by-spam either.
+
+**What you see as the user:** if the claim is accepted, the agent's next message explains why it stopped, what it tried, and what would unblock it. If it is rejected, the work simply continues — no goal silently disappears.
+
+There is no active goal to abandon outside a `/goal`, and calling the tool then returns `There is no active goal to abandon.`
 
 ### `ask_user_question`
 
@@ -142,6 +221,8 @@ Turning the toggle off closes any question that is still open. The old `ask_user
 :::
 
 Question status comes back as one of `answered`, `dismissed` (the user closed the card), or `cancelled`. If it returns `unavailable`, the channel cannot ask questions — the agent should just ask in plain text.
+
+*Changed in v1.9.0:* `ask_user_question` is **hidden while autopilot is running**, so an unattended task cannot stall on a question card nobody will answer. If the suppressor itself crashes, the tool still fails closed rather than open.
 
 #### Limiting a tool to specific channels
 
@@ -206,6 +287,10 @@ recall(query="docs", mode="paths")
 - It is a database lookup with **no LLM call and no filesystem scan**, so it is far cheaper than searching for a path you already used.
 - Temporary and system directories (`/tmp`, `/_self`, `/proc`, `/dev`, `/sys`) are not recorded.
 - `query` filters the list by substring; up to 15 directories are returned, most-used first.
+
+:::note[Fixed in v1.9.0]
+`recall(mode="paths")` briefly returned an empty list: the listener read an envelope shape that the event stream never sends, so the directory list was never filled. It reads the flat payload again, and up to 15 directories come back.
+:::
 
 **Example:** an agent that worked in `/workspace/project/src` yesterday can call `recall(mode="paths", query="project")` instead of guessing where the project lives.
 
@@ -496,6 +581,18 @@ The `patch` tool now uses **tiered fuzzy matching** with three fallback levels:
 3. **Unescape-tolerant** — handles JSON `\\uXXXX` escapes and smart quotes
 
 This makes the `patch` tool more reliable, especially when the LLM produces diffs with minor formatting inconsistencies.
+
+**Since v1.9.0 the tool is idempotent.** A hunk whose change is already present is reported as applied (`already_applied`) instead of failing. That matters because a retried patch — after a timeout, a re-run turn, or an agent that lost track of whether it had applied the edit — no longer needs manual cleanup:
+
+```json
+{
+  "success": true,
+  "already_applied": true,
+  "already_applied_hunks": 1
+}
+```
+
+If the header counts disagree with the hunk body, they are recomputed with a warning rather than rejected.
 
 ## File Tools
 

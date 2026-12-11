@@ -67,7 +67,7 @@ Evonic v1.0.0 is a **stable release** that brings major architectural upgrades a
 - `send_channel_message`, `list_sessions`, and **Transcribe Audio** tools
 - `/dump` — export session state as JSONL
 - `/clear` — now auto-archives sessions to prevent data loss
-- `/unfocus` — break out of stuck focus loops instantly
+- `/model` — see which model is actually running, including a session override
 
 See the full [Changelog](/about/changelog) for all details.
 

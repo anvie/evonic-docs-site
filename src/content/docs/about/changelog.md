@@ -5,6 +5,120 @@ description: Release history and updates for Evonic.
 
 # Changelog
 
+## v1.9.0 — 2026-12-11
+
+*Google Antigravity joins as a chat and image provider, plugins reload without a restart, video generation queues instead of refusing your request — and the "focus" feature is gone.*
+
+:::tip[Three things you will notice first]
+- **A new provider: Google Antigravity.** Use a signed-in `agy` CLI as a chat model and an image generator, with no API key. See [Google Antigravity](/proprietary-models/google-antigravity).
+- **"Focus" is gone.** Agents accept messages from every session while they work, so there is nothing to clear and no `/unfocus` command. See [Focus mode removed](#focus-mode-removed).
+- **`/model` and `/status` tell the truth.** Both now report the model that is actually running — including a per-session override — instead of the agent-level default.
+:::
+
+### New Features
+
+#### Google Antigravity (chat and images)
+
+- **A new API format, `agy_cli`** — pick **Antigravity (agy CLI)** as a provider and Evonic spawns `agy -p` for each turn, like the Claude Code CLI provider. No API key: it uses the Google account that `agy` is already signed in with.
+- **Sign in once, and Evonic stays out of it** — run `agy` in a terminal and complete the sign-in. Evonic never reads, copies, or refreshes the Google login. A provider that is not signed in returns an error telling you to run `agy`.
+- **Evonic keeps control** — the CLI's own shell and write tools are denied, so tool use is emulated through `--json-schema` and every action still passes through Evonic's agent loop, workplaces and safety checks.
+- **Pictures, carefully** — attached images are shown to `agy` through its file viewer, confined to the picture folder by a `PreToolUse` hook. If the reply read anything else, it is discarded.
+- **Image generation too** — the `image-generator` skill can use Antigravity with no API key. It is off by default, and only `Prompt`, `ImageName` and `AspectRatio` are allowed.
+- See [Google Antigravity](/proprietary-models/google-antigravity).
+
+#### Plugins reload without a restart
+
+- **`evonic plugin reload <plugin-id>`** — unloads and loads one plugin inside the *running* server. The CLI calls the server first (a reload inside the short-lived CLI process would leave the server's module untouched) and falls back to an in-process reload when no server is running.
+- **Stale plugins are visible** — every 60 seconds Evonic compares each handler's file time with the one it recorded at load, and logs one warning per edit until you reload.
+- See [Plugins: Reloading a plugin](/system/plugins#reloading-a-plugin-without-a-restart) and [CLI: `plugin reload`](/cli/plugins#evonic-plugin-reload-plugin_id).
+
+#### Video generation waits its turn
+
+- **Over-limit requests queue, they do not fail** — a request above your per-minute or concurrency cap waits, first come first served, for up to `queue_wait_seconds` (3600 by default, up to 86400).
+- **Big requests are produced in batches** — asking for more videos than one provider call allows is split into batches, one after another. If a later batch fails, the videos already made are kept with a warning.
+- **Only impossible requests are refused** — a request bigger than the whole quota is rejected immediately with a clear error.
+- See [Video Generator](/skills/video-generator).
+
+#### Learned skills now expire
+
+- **Usage is tracked** — loading a learned skill with `use_skill`, or running one of its tools, records `usage_count` and `last_used_at`.
+- **Six months of silence is enough** — a skill whose last use and last write are both older than 183 days is removed **when a new learned skill is created**. There is no scheduler, and the new skill is always kept.
+- See [Skills: Learned skills](/skills/skills#learned-skills).
+
+#### Abandon an impossible goal
+
+- **`abandon_goal`** — an agent working a `/goal` can now declare the goal impossible, with a reason and the attempts it made.
+- **The claim is checked** — the `agent.goal_abandonment` decision profile verifies it (falling back to the goal evaluator when no decision model is available). A rejected claim keeps the goal and tells the agent to keep working.
+- See [`abandon_goal`](/agents/tools#abandon_goal).
+
+#### Stop a process, detach a monitor
+
+- **A Danger-zone Stop process button** on the agent detail page ends a background job, and any monitor watching it is detached automatically.
+- **A per-monitor Detach button** stops the *watching* only — the process keeps running.
+- Both ask whether to notify the agent, stay silent, or cancel.
+- See [Session State controls](/agents/agent-state#stopping-a-process-or-detaching-a-monitor).
+
+#### Safety: parallel voting and an SSH guard
+
+- **HMADS, DMSS and the new SSH guard now run in parallel and vote** — a hesitant model can no longer wave through a command that HMADS flags. A confident DMSS answer still wins, but an unconfident one now counts as a vote and the stricter verdict applies.
+- **`safety.ssh_guard`** measures `reads_ssh` and `overwrite_ssh`. Merely naming `~/.ssh/id_rsa` is no longer treated as reading it, and a confident "nothing in `~/.ssh` is touched" removes HMADS's SSH matches from the vote.
+- See [DMSS: How a command is decided](/security/dmss#how-a-command-is-decided).
+
+#### Smarter task routing
+
+- **`cmp.path_route`** — a fast decision model classifies each message as continuing the current task, returning to an earlier one, or starting a new one. When it is off or unsure, the original LLM detector decides.
+- **`agent.task_relevance`** — a clearly unrelated message can clear a stale task list. It is off until you pick a model, and it never clears a plan-mode list or a list under an active `/goal`.
+- **Each CMP path keeps its own task list** — a new branch starts empty, and returning to a path restores that path's list.
+- See [CMP: Routing a turn](/system/memory/cmp#routing-a-turn-with-a-decision-model).
+
+#### Model chains per agent
+
+- **Agent settings now use the same chain card as System settings** — one main model plus up to five ordered fallbacks, instead of a model and a single fallback.
+- **The chain is stored in `agents.fallback_model_ids`**, with the first entry mirrored into `fallback_model_id` so older readers keep working.
+- See [Models: Per-agent chains](/system/models#per-agent-chains).
+
+#### Kanban follows your session
+
+- **Workflow state is per session** — a task picked in one session no longer leaks reminders, autopilot nudges or its plan file into every other session of the same agent.
+- **Comments are throttled per task** — at most 100 per 10 minutes (shared by every author) and 300 in total.
+- **The task notification states whether autopilot is on.**
+- **Every agent ships with the task-creation rules** (`kanban-task-creation-procedure.md`), which keep tasks atomic.
+- See [Kanban: Limits and session scope](/skills/kanban#limits-and-session-scope).
+
+### Improvements
+
+- **`bash` rejects polling, not just long sleeps.** Any script whose worst-case inline wait is above 10 seconds is rejected — a single long `sleep`, a `sleep` inside a loop (iterations × sleep, nested loops multiply), or several short sleeps that add up. A session may also make at most three "wait and check" calls in any 120-second window. Both rejections point at `monitor`. See [`bash` polling guard](/agents/tools#polling-guard).
+- **Monitor notifications look like system messages** — they render in the system style instead of as a user bubble, and a monitor-triggered turn skips the skill reviewer, so no LLM call or skill write happens.
+- **A setting above its cap is clamped.** An oversized `max_concurrent_requests`, `requests_per_minute`, `videos_per_day`, `queue_wait_seconds` or output-size value used to make *every* video request fail; now it is held to the cap. A value that is not a positive integer is still reported by name.
+- **HMADS has a command tester** — paste a command and see the HMADS verdict without running anything. The evaluation dashboard now names the model it ran by display name.
+- **OpenCode decision models just work** — OpenCode catalog entries route through the SystemOne protocol without extra configuration.
+- **`ask_user` is hidden during autopilot**, so an unattended run cannot stall on a question card nobody will answer.
+- **A CLI-backed model no longer ends a turn claiming a tool does not exist.** A reply written on the wrong channel (native markup, or "no such tool available") is detected, corrected and retried once, and leftover fake call markup is stripped from the visible answer.
+- **An over-long chain of thought is never published as the answer.** Reasoning is only promoted to the final answer when the turn finished normally and the deliberation is under 4,000 characters; otherwise a short, clear error is shown.
+- **Interceptors can no longer reject the final answer forever** — a turn allows three pre-final injections in total and two per interceptor, then delivers the model's answer as-is.
+- **`patch` is idempotent** — re-applying a hunk that is already in the file reports success (`already_applied`) instead of failing, so a retried edit no longer needs manual cleanup.
+- **Wiki-link previews work in sub-agent rooms**, and the Decision Models Playground honours the global default models.
+- **WhatsApp reconnects with the current client revision**, and Text to Speech accepts any voice ID while its allowed list is empty.
+
+### Bug Fixes
+
+- **`/model` and `/status` report the model that actually runs.** Both showed the agent-level default and ignored a per-session override, disagreeing with the chat and the Agent State panel. `/model` now labels the effective model "(session override)" and adds the agent default when it differs; `/status` uses it for the Model line and the Codex Fast check.
+- **`recall(mode="paths")` returns recorded directories again.** The listener read an envelope shape the event stream never sent, so `frequent_dirs` stayed empty.
+- **Stuck background jobs stop showing "running" forever.** Three unanswered probes over at least 30 seconds turn a job into `unknown`, and the tmux and screen probes match session names exactly.
+- **One click can no longer hand an agent several tasks at once.** A batch assignment notifies each agent at most once.
+- **Bulk task creation imports its sibling tool correctly** instead of raising "attempted relative import with no known parent package".
+- **`ask_user` fails closed when its suppressor crashes**, so autopilot can never stall on a question.
+- **Slash commands are no longer marked "Queued"**, and a new task starts from a genuinely cleared context even when the previous turn was still running.
+- **The kanban progress reminder no longer re-arms itself** after a comment, so a comment-only turn produces no reminder.
+- **The DONE reminder fires only on a real completion** — "waiting to mark done", "not done yet" and similar phrasing no longer count.
+- **Saving WhatsApp images and voice notes no longer drops the message**, and WhatsApp media downloads are reported when they fail.
+
+#### Focus mode removed
+
+The whole focus subsystem is gone: the `focus` and `focus_reason` fields, the cross-session focus guard, the "busy" rejection, the free-notification path, the `/unfocus` command, the plugin busy-message API and the UI badge.
+
+**What this means for you:** an agent accepts messages from every session while it works, and you no longer need to clear anything before talking to it from another chat. The old focus fields were also behind a broken Session State request (`HTTP 500`), which this release fixes as a side effect.
+
 ## v1.8.0 — 2026-11-27
 
 *The chat room moves into your terminal, chat and decision models get real fallback chains, evaluation switches to absolute points — and the installer finally explains what it is doing.*

@@ -285,6 +285,7 @@ When configuring a model, you can choose the **API format** the LLM client uses 
 | **OpenAI** | Standard OpenAI-compatible API format (default for most providers) |
 | **Anthropic** | Anthropic's native API format (for Claude models via Anthropic-compatible endpoints) |
 | **Claude CLI** | Uses the official `claude` CLI with a Claude subscription — no API key needed (v1.5.0) |
+| **Antigravity (agy CLI)** | Uses the official `agy` CLI with a signed-in Google Antigravity account — no API key needed (v1.9.0) |
 
 The API format dropdown lets you connect **Claude and other Anthropic-compatible models natively** without needing a proxy or translation layer. The LLM client automatically handles the format translation when set to Anthropic.
 
@@ -294,22 +295,29 @@ See [Models](/system/models) for full configuration details.
 
 ### Model Fallback
 
-*Introduced in v0.5.0. Sticky behavior added in v0.6.78.*
+*Introduced in v0.5.0. Now a full chain, edited with the same card as System settings (v1.9.0).*
 
-You can configure a **fallback chain** of models in case the primary model fails. The agent automatically retries with the next model in the chain if the primary model times out or returns an error.
+An agent can carry its **own model chain**: one main model plus up to **five ordered fallbacks**. The agent retries with the next model in the chain if the one before it times out or returns an error.
 
-Configure fallbacks in the **Model Fallback** field, comma-separated:
+**Where to edit it:** Agent settings → **Model & Environment** → the main model and fallbacks card. It is the same card you see in **System › General › Models & Routing**, so there is nothing new to learn:
 
-```
-gpt-4, gpt-4-mini, llama3.2:3b
-```
+1. Click **Manage** (or **Choose model** when the main model is unset).
+2. Pick the main model on the left.
+3. Add fallbacks in the order you want them tried, drag to reorder, and save.
 
 **Behavior:**
-- Each model in the chain is tried in order (1 retry per model)
-- **Sticky fallback** (v0.6.78+) — once a fallback model is activated, it stays active until manually reset for more predictable behavior
-- To reset back to the primary model, use the `reset_active_model` tool
-- A badge in the UI shows which fallback model is currently active
-- If all models in the chain fail, the agent returns a timeout error
+- Models are tried **in the order you set**, one try each, skipping any that have since been disabled or deleted.
+- **Sticky fallback** (v0.6.78+) — once a fallback model is activated, it stays active until manually reset, for predictable behaviour. A badge in the UI shows which fallback is in use, and the chat's thinking timeline names it.
+- To reset back to the primary model, use the `reset_active_model` tool.
+- **If every model in the chain fails**, the turn ends with the error from the last attempt. Evonic does not silently fall back to the global default.
+- Leave the **main model empty** to follow the global default model and *its* chain. That is the one case where a System-level edit moves the agent.
+- An explorer sub-agent with `inherit_parent_model` copies the whole chain, not just the first slot.
+
+**Where it lives:** the chain is stored as JSON in `agents.fallback_model_ids`, with the first entry mirrored into `fallback_model_id` for older readers. Agent export and import carry it, and deleting a model reports references held anywhere in a chain.
+
+:::note[Chains replaced two loose dropdowns]
+Before v1.9.0 the agent had a model and a single fallback. An installation with one fallback reads as a one-model chain — nothing needs re-entering.
+:::
 
 #### Global Default Model Fallback
 

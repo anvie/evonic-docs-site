@@ -227,21 +227,48 @@ Exports the current session state as a JSONL file. This is invaluable for auditi
 
 ---
 
-### `/unfocus`
+### Focus mode removed
 
-Clears the agent's focus mode, allowing it to accept messages from all sessions again. When an agent is focused on a specific session, other sessions are ignored.
+*Removed in v1.9.0.*
+
+There used to be a “focus” feature: an agent working a kanban task could be locked to one session, and `/unfocus` cleared it.
+
+**Both are gone.** The `/unfocus` command no longer exists, and neither do the `focus` and `focus_reason` fields, the cross-session focus guard, the “busy” rejection and the UI badge.
+
+**What replaced it:** nothing — because the constraint is gone. An agent now **accepts messages from every session** while it works, so you can talk to it from another chat without clearing anything first. Its kanban state is tracked per session, so each conversation keeps its own task and reminders.
+
+If you scripted `/unfocus`, delete that step — the command will simply not match.
+
+---
+
+### `/model`
+
+Shows which model the agent is actually running, and lets you switch it.
+
+*Changed in v1.9.0: this is the **effective** model, not the agent default.*
 
 **Behavior:**
-- Checks if focus mode is currently active
-- If active, clears the focus and focus reason
-- Returns information about what was cleared
-- If focus mode was already off, returns a notification
+- Resolves the model in this order: **per-session override → active fallback → agent primary**.
+- A disabled or deleted override is ignored, and broken session state never makes the command fail.
+- When a session override is in play, the label says **"(session override)"** and the agent default is added when it differs.
+- `/model list` marks the effective model in the list.
 
-**Example:**
+**Example — a session override:**
+
 ```
-/unfocus
-> Focus mode cleared (was: working on task #183). Agent sekarang bisa menerima semua session.
+/model
+> Model: Claude Sonnet 4 (session override)
+> Agent default: GPT-4o
 ```
+
+**Example — running on a fallback:**
+
+```
+/model
+> Model: DeepSeek Chat (fallback — primary unavailable)
+```
+
+Pick a different model from the state panel's **Model** row; see [Models: Per-Session Model Switching](/system/models#per-session-model-switching).
 
 ---
 
@@ -255,9 +282,8 @@ Displays detailed status information about the agent, including model, mode, wor
 
 | Field | Description |
 |-------|-------------|
-| **Model** | Active LLM model (agent-specific or override) |
+| **Model** | The model actually in use — session override, active fallback, or the agent primary (v1.9.0) |
 | **Mode** | Current agent mode (`plan` or `execute`) |
-| **Focus** | Whether focus mode is active (and reason) |
 | **Plan file** | Active plan file path (if any) |
 | **Workplace** | Workplace name, type, and connection status |
 | **Workspace** | Workspace directory path |
@@ -274,8 +300,6 @@ Displays detailed status information about the agent, including model, mode, wor
 > Model: Claude Sonnet 4 (claude-sonnet-4-20250514)
 >
 > Mode: execute
->
-> Focus: yes — working on task #183
 >
 > Plan file: plan/kanban-task-183.md
 >
@@ -319,6 +343,43 @@ Cleanly shuts down the entire Evonic server from within a conversation. No termi
 
 ---
 
+### `/goal`
+
+*Introduced in v0.8.0. Goal abandonment added in v1.9.0.*
+
+Sets a **durable, session-scoped objective** and keeps the agent working it until it is complete, blocked, or it runs out of continuation nudges.
+
+```
+/goal Ship the v1.9.0 documentation and open a pull request
+```
+
+**Behavior:**
+- The goal is stored on the session, so it survives summarisation and client disconnects.
+- The turn is driven by a trusted `[SYSTEM]` goal event — the model never sees the raw slash-command syntax.
+- After each answer, a goal evaluator decides whether the goal is met. If not, the agent is nudged to keep working, up to `max_goal_nudges` (default from settings; 0–50 via `PUT /api/settings/max-goal-nudges`).
+- **Abandoning it** *(v1.9.0)* — an agent that has proven the goal impossible calls [`abandon_goal`](/agents/tools#abandon_goal) with a reason and the attempts it made. The claim is checked by the `agent.goal_abandonment` decision profile before the goal is cleared, so a goal never disappears on the model's word alone.
+
+**Example — an impossible goal being accepted:**
+
+```
+abandon_goal(
+  reason="The file does not exist and no other copy can be found.",
+  attempts="read_file and find both reported no such file anywhere on the workplace.",
+)
+> Goal stopped as unachievable. Tell the user why, what was tried, and what would make it possible.
+```
+
+**Example — a claim that is rejected:**
+
+```
+abandon_goal(reason="It is taking a while.", attempts="One attempt timed out.")
+> The claim was not backed by enough evidence. Keep working on the goal.
+```
+
+While a `/goal` is active, `agent.task_relevance` does not clear the task list — the goal owns its tasks.
+
+---
+
 ### `/detach`
 
 *Introduced in v0.8.0.*
@@ -344,6 +405,12 @@ Moves a long-running command (builds, downloads, compilations) to the background
 Detaching a job only moves it out of your way — it does not, by itself, tell you what happened. v1.2.0 adds two capabilities so long-running work stays accountable without ever blocking the chat:
 
 **1. Running-job visibility.** The session's **Session State panel** now lists every background job started in the session, with its command, live status, exit code (once it exits), and whether a monitor is attached. You always know what is still running.
+
+:::note[Fixed in v1.9.0: no more permanent "running"]
+Status refresh now probes the sandbox the process **actually** runs in, and three unanswered probes spanning at least 30 seconds turn a job into **`unknown`** instead of leaving it at `running` forever. The tmux and screen probes match the session name exactly, so an unrelated live session with a similar name cannot keep a dead job looking alive. `/jobs` renders `unknown` distinctly.
+:::
+
+Two buttons on the agent detail page act on these jobs: **Stop process** ends one, and **Detach** stops watching one without touching the process. See [Session State: Stopping a Process or Detaching a Monitor](/agents/agent-state#stopping-a-process-or-detaching-a-monitor).
 
 **2. Opt-in completion monitors.** You can ask the agent to *watch* a specific job and be told when something happens. Only an attached monitor produces a notification — unmonitored jobs stay silent, so an unrelated background command finishing never derails the conversation. A monitor is one-shot: it notifies exactly once, then removes itself.
 

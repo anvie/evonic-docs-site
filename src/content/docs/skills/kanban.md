@@ -48,6 +48,70 @@ When the Kanban plugin is active, the platform automatically monitors comments o
 
 This ensures agents don't get stale context when starting work on a task, and that new discussion on tasks doesn't go unnoticed.
 
+## Limits and Session Scope
+
+*Changed in v1.9.0.*
+
+### Comments are throttled per task
+
+A busy agent can comment faster than a person can read. Each **task** now accepts:
+
+| Limit | Default | Setting |
+|---|---|---|
+| Comments per sliding window | **100** | `comment_rate_limit` |
+| Window length | **600 seconds** (10 minutes) | `comment_rate_window_seconds` |
+| Comments in total, all time | **300** | `comment_task_cap` |
+
+The per-window limit is shared by **every author** on that task, not per agent. All three values come from the kanban skill's config and fall back to 100 / 600 / 300 when missing or invalid.
+
+When a limit is hit, the tool does **not** write the comment. It returns a `rate_limited` result instead:
+
+```json
+{
+  "status": "rate_limited",
+  "message": "Comment rate limit reached for task #183: 100 of 100 comments allowed per 600 seconds (shared by all authors). Do not retry in a loop — stop commenting and continue the work, or fold the update into one later comment.",
+  "retry_after_seconds": 412
+}
+```
+
+`retry_after_seconds` says when the oldest comment leaves the window. At the **300-comment cap** it is `null` — that cap never reopens, so the message tells the agent to put anything left in its final report.
+
+The HTTP route (`POST /api/kanban/tasks/<id>/comments`) uses the same check and returns **429** with that body, so a direct API call cannot bypass the limit. One exception: comments posted by a **logged-in human** through the board UI skip the 10-minute window but still obey the 300-comment cap.
+
+:::tip[Why the limit exists]
+The goal is fewer, better comments. An agent that hits the window should keep working and write one good update later — not retry.
+:::
+
+### Workflow state belongs to one session
+
+Pending, active and paused state, progress reminders, autopilot nudges, the tool guard and `ask_user` suppression are all keyed by **`(agent_id, session_id)`**.
+
+Before v1.9.0 they were keyed by the agent alone, so a task picked in one session leaked its reminders and nudges into every other session of the same agent. Now:
+
+- a task picked in session A leaves session B alone;
+- autopilot's execute mode and plan file are pre-set **on the session**, not the agent;
+- each session keeps its own task.
+
+### The notification states the autopilot policy
+
+The `[System/Task]` notification now says explicitly whether autopilot is **ON** or **OFF**, and notes that this still holds if `state()` returns an error. An agent no longer has to infer it from a tool result — and the kanban skill documentation no longer mentions a nonexistent `/autopilot` toggle.
+
+## Task-Creation Rules Ship With Every Agent
+
+*Introduced in v1.9.0.*
+
+Every new agent receives a default knowledge-base file, **`kanban-task-creation-procedure.md`**, which states the six principles of task creation. The headline rule is **atomic tasks**:
+
+- **one concrete write deliverable per task**;
+- **no purely read-only tasks** — investigation and review fold into the write task they serve;
+- no batching several actions into one entry.
+
+This is **bundled with the agent**, not an optional skill add-on: it comes from the shared list of default KB files, so the setup wizard and `evonic doctor --fix` both apply it.
+
+An existing agent gets the file from `evonic doctor --fix` — section **`10c. Default KB File Backfill`** — which copies a **missing** default KB file without overwriting one you have edited.
+
+The `kanban` skill's own documentation is bundled in the same way, so the rules an agent reads about tasks are the rules the platform ships.
+
 ## Kanban Tools
 
 Agents with the Kanban skill can use the following tools to interact with the board programmatically:
@@ -64,6 +128,12 @@ Agents with the Kanban skill can use the following tools to interact with the bo
 
 :::note[Changed in v1.5.6]
 Tasks now **require an assignee before they can be started**. A task with no assignee can't be moved to *In Progress* — assign it to an agent (or yourself) first. This keeps the board from accumulating unowned work that silently goes in-progress.
+:::
+
+:::note[Fixed in v1.9.0]
+- **Numeric task IDs are accepted.** `kanban_get_task(task_id: 183)` and its siblings work with a number as well as a string.
+- **One click assigns one task.** A batch assignment notifies each agent **at most once**, so a single action can no longer hand an agent several tasks at once.
+- **Bulk creation imports correctly.** `kanban_bulk_create_tasks` loads its sibling tool through a proper relative import instead of raising *"attempted relative import with no known parent package"*; the result shape is unchanged.
 :::
 
 ### Comment Tools

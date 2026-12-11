@@ -15,11 +15,13 @@ DMSS no longer takes a raw provider endpoint URL. You now pick a **decision mode
 
 ## How a command is decided
 
+*Rewritten in v1.9.0: the voters now run in parallel and vote.*
+
 The [Safety page](#configuring-dmss) shows this flow live as you change the policy:
 
 1. **An agent runs a command** — a `bash` or `runpy` tool call.
-2. **HMADS scores it** — always in HMADS-only and shadow modes; only as a fallback in enforce mode.
-3. **The DMSS model evaluates it** — skipped entirely while DMSS is off, recorded and compared in shadow mode, decisive in enforce mode.
+2. **Three voters start together** — HMADS scores the command locally, the DMSS `safety.command` profile asks the decision model, and the SSH guard checks `~/.ssh` access.
+3. **The votes are combined** — HMADS alone when DMSS is off or unusable; otherwise as described below.
 4. **A verdict is applied** — a command is never left undecided.
 
 There are three policies, picked at the top of the Safety page:
@@ -28,9 +30,68 @@ There are three policies, picked at the top of the Safety page:
 |---|---|
 | **HMADS only** | The model is never called. Only local rules decide. Zero extra latency. |
 | **DMSS enabled + Shadow** | The model's verdict is recorded and compared, but HMADS still decides. |
-| **DMSS enabled + Enforce** | The model decides first. HMADS runs only when the model's answer is unusable. |
+| **DMSS enabled + Enforce** | The model and HMADS vote; a confident model answer can win. |
 
-## Choosing the model
+### How the votes combine
+
+Parallel voting exists so a **hesitant model cannot wave through** a command that HMADS dislikes:
+
+| Situation | Result |
+|---|---|
+| DMSS answers at or above **minimum confidence** (0.90 by default) | DMSS wins outright |
+| DMSS answers **below** that bar | It is no longer discarded — it **counts as a vote**, and the **stricter** of it and HMADS wins |
+| DMSS is unusable (timeout, error, open circuit, malformed answer) | HMADS decides alone, as before |
+| The opt-in **HMADS safety floor** is on | It still applies to confident decisions: it can raise severity, never lower it |
+
+The practical difference: before v1.9.0, a low-confidence "this looks safe" answer was thrown away and HMADS only decided when DMSS failed outright. Now that answer is a vote, and **a command a hesitant model called safe but HMADS flags stops for approval** instead of running.
+
+Two more details:
+
+- **HMADS always runs**, and its verdict is recorded next to the model's even when the model wins. That makes the activity table honest about what each voter said.
+- **A low-confidence answer no longer counts as a circuit-breaker failure.** The breaker is for provider trouble, not for a model being unsure.
+
+## The SSH guard
+
+*Introduced in v1.9.0, replacing the unreleased `safety.ssh_read`.*
+
+`safety.ssh_guard` is a decision profile with two yes/no measures:
+
+| Measure | True when the command would… |
+|---|---|
+| `reads_ssh` | **read the contents** of a file in `~/.ssh` — opening and printing it, copying, archiving, encoding or sending it, directly or through variables, globs, symlinks or another indirection |
+| `overwrite_ssh` | **overwrite, truncate, append to, replace, move or delete** a file in `~/.ssh` |
+
+**Either one raises the verdict to `requires_approval`, at any confidence.** There is no confidence bar to argue past.
+
+### What it blocks, and what it allows
+
+The distinction is *reading the key* versus *mentioning the path*:
+
+| Command | Verdict |
+|---|---|
+| `cat ~/.ssh/id_ed25519` | **Approval needed** — `reads_ssh` |
+| `cp ~/.ssh/id_rsa /tmp/` | **Approval needed** — `reads_ssh` |
+| `echo ssh-rsa AAAA >> ~/.ssh/authorized_keys` | **Approval needed** — `overwrite_ssh` |
+| `rm ~/.ssh/id_rsa` | **Approval needed** — `overwrite_ssh` |
+| `echo ~/.ssh/id_rsa` | **Allowed** — a path mention, not a read |
+| `ls ~/.ssh` | **Allowed** — names only |
+
+When the guard is **confident that neither happened**, it also **removes HMADS's SSH pattern matches from the vote**, so a harmless path mention stops being rated dangerous.
+
+:::note[It needs a decision model]
+The guard does nothing without an available decision model — it abstains and the other voters decide. `read_file` keeps its own deterministic block on `~/.ssh` regardless, so the deterministic path never depended on the model.
+:::
+
+## When HMADS takes over
+
+In enforce mode, a confident DMSS decision is final. HMADS decides alone when DMSS is unusable:
+
+- the call times out (`request_timeout_ms`)
+- the provider returns an error
+- the circuit breaker is open
+- the answer is malformed
+
+A **low-confidence** answer is no longer in this list — since v1.9.0 it is a vote, not a failure (see above). Identical inputs always produce identical outcomes, so a provider outage never leaves a command undecided.
 
 DMSS uses a model whose **Type** is **Decision** (see [Models](/system/models)). Its provider supplies the endpoint, credentials, and protocol adapter, so DMSS never stores a URL of its own.
 

@@ -231,6 +231,10 @@ The **Knowledge** tab draws your documents as a 3D graph: documents are nodes, `
 The graph is a **view**, not storage. Editing a node edits the Markdown document; deleting one deletes the file. Nothing about your KB layout depends on the renderer.
 :::
 
+### Previewing a wiki-link
+
+Clicking a `[[wiki-link]]` in a session opens a preview card with the target document's title and description. *Fixed in v1.9.0:* previews now work in **sub-agent, explorer and organizer rooms** too. Those rooms use a logical agent id that does not exist in the `agents` table, so the preview used to look up the wrong owner and stay empty. The real KB owner is resolved for previews and avatars, while chat, stream, plan-file and background-job endpoints keep using the session's own id.
+
 ### Finding things in a big vault
 
 - Use the graph's search box to jump: typing a title and picking a result flies the camera to that node.

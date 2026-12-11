@@ -202,6 +202,52 @@ The mode is controlled by the `REQUEST_BUDGET_MODE` environment variable (`off`,
 
 The session state panel now lists the session's **active monitors** — the background conditions the runtime is watching (for example, a process or a shell predicate). A **Monitors** row shows the count of active monitors, and clicking it opens a detail modal for each one.
 
+### Stopping a Process or Detaching a Monitor
+
+*Introduced in v1.9.0.*
+
+Two controls on the agent detail page let you take back a background process — and they mean **different things**.
+
+| Control | Where | What it does |
+|---|---|---|
+| **Stop process** | Danger zone | **Ends** the running process |
+| **Detach** | On each monitor | Stops the **watching** only — the process keeps running |
+
+#### Stop process
+
+Stopping ends the job itself. It lives in the **Danger zone** because it is irreversible for that process.
+
+- Evonic checks that the job belongs to this session and is actually running, then stops it through the same execution backend that started it.
+- **Any monitor watching that job is detached automatically**, so a monitor cannot fire an "ended" report about a kill you made on purpose.
+- If the stop reaches a job in another sandbox, the spawn-time backend context is replayed so the command lands in the right place.
+
+#### Detach
+
+Detaching a monitor removes the watcher and nothing else.
+
+- The process **keeps running**. You simply stop hearing about it.
+- The agent is told you detached it, so it does not wait for a notification that will never come.
+- Useful when a monitor is noisier than the job is interesting.
+
+#### Both ask how to tell the agent
+
+Each action offers three choices:
+
+| Choice | What happens |
+|---|---|
+| **Notify** | The agent receives a system message — for a stop: *"The user stopped your background process … It will not continue. Do not wait for its result."* For a detach: *"The user detached your monitor … The watched process itself keeps running — only the watching stopped."* |
+| **Silent** | The action happens with no message to the agent |
+| **Cancel** | Nothing happens |
+
+**Example:** you start a 20-minute build, the agent attaches a monitor and answers you. Ten minutes later you decide the build is no longer needed.
+
+- **Stop process → Notify** ends the build and tells the agent it was cancelled, so it stops planning around a result.
+- **Detach** leaves the build running but stops the agent from being woken when it finishes.
+
+:::note[`/stop` behaves like "stop, silently"]
+The in-chat `/stop` command silently detaches the monitors of the jobs it stopped, rather than notifying the agent.
+:::
+
 ### Rendered Markdown Plan Modal
 
 The plan file now opens in a **modal** instead of being shown as raw text in the panel:
